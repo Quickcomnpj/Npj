@@ -3,7 +3,8 @@ import type { FormEvent } from "react";
 import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
-type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; shop: string; shopId: string | null; shopDelivery: boolean };
+type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
+type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
@@ -44,6 +45,16 @@ export default function App() {
   const [productPrice,setProductPrice] = useState("");
   const [productUnit,setProductUnit] = useState("1 piece");
   const [productStock,setProductStock] = useState("0");
+  const [productCategory,setProductCategory] = useState("Groceries");
+  const [productImageUrl,setProductImageUrl] = useState("");
+  const [sellerProducts,setSellerProducts] = useState<SellerProduct[]>([]);
+  const [editingProductId,setEditingProductId] = useState<string|null>(null);
+  const [editProductName,setEditProductName] = useState("");
+  const [editProductPrice,setEditProductPrice] = useState("");
+  const [editProductUnit,setEditProductUnit] = useState("");
+  const [editProductStock,setEditProductStock] = useState("0");
+  const [editProductCategory,setEditProductCategory] = useState("Other");
+  const [editProductImageUrl,setEditProductImageUrl] = useState("");
   const [productMessage,setProductMessage] = useState("");
   const [checkoutOpen,setCheckoutOpen] = useState(false);
   const [recipientName,setRecipientName] = useState("");
@@ -81,12 +92,12 @@ export default function App() {
     let active = true;
     async function loadProducts() {
       if (!supabase) { setLiveProducts(null); return; }
-      const {data,error} = await supabase.from("products").select("id,name,price,unit,shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
+      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
       if (!active) return;
       if (error) { setCatalogMessage("Could not load live inventory. Please try again later."); return; }
       const mapped: Product[] = (data || []).map((p:any) => ({
         id:p.id,name:p.name,price:Number(p.price),unit:p.unit || "piece",category:p.categories?.name || "Other",
-        emoji:"🛍️",shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
+        emoji:"🛍️",imageUrl:p.image_url,shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
       }));
       setLiveProducts(mapped);
       setCatalogMessage(mapped.length ? "Live stock from approved Nepalgunj shops · order directly from the seller" : "No approved shop inventory yet. Local shops can onboard and add products.");
@@ -194,14 +205,47 @@ export default function App() {
     setShop(data); setShopMessage("Application submitted. Your shop is pending admin approval.");
   }
 
+  async function refreshSellerProducts() {
+    if (!supabase || !shop?.id) return;
+    const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
+    if (error) { setProductMessage(error.message); return; }
+    setSellerProducts((data || []) as unknown as SellerProduct[]);
+  }
+
+  useEffect(() => { void refreshSellerProducts(); },[shop?.id]);
+
   async function addProduct(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase || !shop) return;
-    const {data:cat} = await supabase.from("categories").select("id").eq("name","Other").maybeSingle();
-    const {error} = await supabase.from("products").insert({shop_id:shop.id,name:productName,price:Number(productPrice),unit:productUnit,stock_quantity:Number(productStock),category_id:cat?.id ?? null,is_available:true});
+    const {data:cat,error:categoryError} = await supabase.from("categories").select("id").eq("name",productCategory).maybeSingle();
+    if (categoryError) { setProductMessage(categoryError.message); return; }
+    const {error} = await supabase.from("products").insert({shop_id:shop.id,name:productName.trim(),price:Number(productPrice),unit:productUnit.trim(),stock_quantity:Number(productStock),category_id:cat?.id ?? null,image_url:productImageUrl.trim() || null,is_available:Number(productStock)>0});
     if (error) { setProductMessage(error.message); return; }
-    setProductMessage("Product saved. Refresh the catalogue to see approved shop inventory.");
-    setProductName(""); setProductPrice(""); setProductStock("0");
+    setProductMessage("Product saved to your inventory.");
+    setProductName(""); setProductPrice(""); setProductStock("0"); setProductImageUrl("");
+    await refreshSellerProducts();
+  }
+
+  function beginEditProduct(product:SellerProduct) {
+    setEditingProductId(product.id); setEditProductName(product.name); setEditProductPrice(String(product.price)); setEditProductUnit(product.unit); setEditProductStock(String(product.stock_quantity)); setEditProductCategory(product.categories?.name || "Other"); setEditProductImageUrl(product.image_url || "");
+  }
+
+  async function saveProductEdit(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !editingProductId) return;
+    const {data:cat,error:categoryError} = await supabase.from("categories").select("id").eq("name",editProductCategory).maybeSingle();
+    if (categoryError) { setProductMessage(categoryError.message); return; }
+    const {error} = await supabase.from("products").update({name:editProductName.trim(),price:Number(editProductPrice),unit:editProductUnit.trim(),stock_quantity:Number(editProductStock),category_id:cat?.id ?? null,image_url:editProductImageUrl.trim() || null,is_available:Number(editProductStock)>0}).eq("id",editingProductId).eq("shop_id",shop.id);
+    if (error) { setProductMessage(error.message); return; }
+    setProductMessage("Product updated."); setEditingProductId(null); await refreshSellerProducts();
+  }
+
+  async function deleteProduct(productId:string) {
+    if (!supabase || !shop?.id) return;
+    const {error} = await supabase.from("products").delete().eq("id",productId).eq("shop_id",shop.id);
+    if (error) { setProductMessage(error.message); return; }
+    setProductMessage("Product deleted from your inventory.");
+    setSellerProducts(current => current.filter(product => product.id !== productId));
   }
 
   const catalogue = liveProducts ?? demoProducts;
@@ -266,7 +310,7 @@ export default function App() {
       <section id="products" className="catalog">
         <div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p>
         <nav>{categories.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav>
-        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual"><span>{p.emoji}</span><small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
+        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual">{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
 
@@ -301,7 +345,8 @@ export default function App() {
         <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
         {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
           <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
-          {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3><input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/><button className="auth-submit">Save product</button></form>
+          {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3><input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><div className="seller-fields"><select value={productCategory} onChange={e=>setProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/></div><input type="url" value={productImageUrl} onChange={e=>setProductImageUrl(e.target.value)} placeholder="Product image URL (optional)"/><button className="auth-submit">Save product</button></form>
+            <div className="inventory-block"><div className="inventory-heading"><h3>Your products ({sellerProducts.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshSellerProducts()}>Refresh inventory</button></div>{sellerProducts.length ? sellerProducts.map(product=><article className="inventory-card" key={product.id}>{editingProductId===product.id ? <form className="inventory-edit" onSubmit={saveProductEdit}><input required value={editProductName} onChange={e=>setEditProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={editProductPrice} onChange={e=>setEditProductPrice(e.target.value)}/><input required value={editProductUnit} onChange={e=>setEditProductUnit(e.target.value)}/></div><div className="seller-fields"><select value={editProductCategory} onChange={e=>setEditProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select><input required type="number" min="0" step="1" value={editProductStock} onChange={e=>setEditProductStock(e.target.value)}/></div><input type="url" value={editProductImageUrl} onChange={e=>setEditProductImageUrl(e.target.value)} placeholder="Product image URL (optional)"/><div className="inventory-actions"><button className="auth-submit">Save changes</button><button type="button" className="outline-action" onClick={()=>setEditingProductId(null)}>Cancel</button></div></form> : <><div className="inventory-product"><div><b>{product.name}</b><span>{money(product.price)} · {product.unit} · {product.categories?.name || "Other"}</span><small>Stock: {product.stock_quantity} · {product.is_available && product.stock_quantity>0 ? "Available to customers" : "Hidden from customers"}</small></div><div className="inventory-actions"><button type="button" className="outline-action" onClick={()=>beginEditProduct(product)}>Edit</button><button type="button" className="outline-action danger-action" onClick={()=>void deleteProduct(product.id)}>Delete</button></div></div></>}</article>) : <p className="shop-status">No products yet. Add your first product above.</p>}</div>
             <div className="orders-block"><h3>Incoming orders</h3>{sellerOrders.length ? sellerOrders.map(o=><article className="order-card seller-order" key={o.id}><div><b>Order #{o.order_number} · {money(o.total)}</b><span>{new Date(o.created_at).toLocaleString()} · {statusLabel(o.delivery_mode)}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small>{o.customer_addresses && <small>Deliver to: {o.customer_addresses.recipient_name}, {o.customer_addresses.phone}, {o.customer_addresses.address_line}, {o.customer_addresses.area}{o.customer_addresses.landmark ? ` · ${o.customer_addresses.landmark}` : ""}</small>}</div><div className="seller-order-actions"><span className="status-pill">{statusLabel(o.status)}</span>{o.status==="placed" && <button onClick={()=>updateSellerOrder(o.id,"accepted")}>Accept order</button>}{o.status==="accepted" && <button onClick={()=>updateSellerOrder(o.id,"preparing")}>Start preparing</button>}{o.status==="preparing" && <button onClick={()=>updateSellerOrder(o.id,"ready_for_pickup")}>Ready for pickup</button>}{o.status==="ready_for_pickup" && o.delivery_mode==="shop_delivery" && <button onClick={()=>updateSellerOrder(o.id,"delivered")}>Mark delivered</button>}</div></article>) : <p className="shop-status">New customer orders will appear here.</p>}</div>
           </> : <p>You can add products and receive orders after approval.</p>}
         </>}
