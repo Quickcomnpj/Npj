@@ -4,6 +4,7 @@ import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageC
 import { supabase } from "./lib/supabase";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; shop: string; shopId: string | null; shopDelivery: boolean };
+type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
   {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
@@ -56,6 +57,10 @@ export default function App() {
   const [customerOrders,setCustomerOrders] = useState<Order[]>([]);
   const [sellerOrders,setSellerOrders] = useState<Order[]>([]);
   const [orderMessage,setOrderMessage] = useState("");
+  const [appRole,setAppRole] = useState("customer");
+  const [adminShops,setAdminShops] = useState<AdminShop[]>([]);
+  const [adminMessage,setAdminMessage] = useState("");
+  const [adminLoading,setAdminLoading] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -89,6 +94,45 @@ export default function App() {
     void loadProducts();
     return () => { active = false; };
   },[]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadRole() {
+      if (!supabase || !userId) { setAppRole("customer"); setAdminShops([]); return; }
+      const {data,error} = await supabase.from("profiles").select("role").eq("id",userId).maybeSingle();
+      if (!active) return;
+      if (error) { setAppRole("customer"); return; }
+      const role = data?.role || "customer";
+      setAppRole(role);
+      if (role === "admin") {
+        const {data:shops,error:shopsError} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
+        if (!active) return;
+        if (shopsError) setAdminMessage(shopsError.message);
+        else setAdminShops((shops || []) as AdminShop[]);
+      } else setAdminShops([]);
+    }
+    void loadRole();
+    return () => { active = false; };
+  },[userId]);
+
+  async function refreshAdminShops() {
+    if (!supabase || appRole !== "admin") return;
+    setAdminLoading(true);
+    const {data,error} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
+    setAdminLoading(false);
+    if (error) { setAdminMessage(error.message); return; }
+    setAdminShops((data || []) as AdminShop[]);
+    setAdminMessage("Shop list refreshed.");
+  }
+
+  async function moderateShop(shopId:string,status:"approved"|"rejected"|"suspended") {
+    if (!supabase || appRole !== "admin") return;
+    setAdminMessage("Updating shop status…");
+    const {error} = await supabase.from("shops").update({status}).eq("id",shopId);
+    if (error) { setAdminMessage(error.message); return; }
+    setAdminShops(current => current.map(item => item.id === shopId ? {...item,status} : item));
+    setAdminMessage("Shop status updated.");
+  }
 
   useEffect(() => {
     let active = true;
@@ -228,6 +272,13 @@ export default function App() {
           </form>}
         </> : <p>Your cart is empty. Add products to get started.</p>}
         {checkoutMessage && <p className="auth-message">{checkoutMessage}</p>}
+      </section>}
+
+      {userEmail && appRole === "admin" && <section className="admin-panel">
+        <div className="admin-head"><div><div className="eyebrow">CLICK2HAVE OPERATIONS</div><h2>Admin dashboard</h2><p>Review local shop applications and manage shop access.</p></div><button className="outline-action" onClick={()=>void refreshAdminShops()} disabled={adminLoading}>{adminLoading?"Refreshing…":"Refresh shops"}</button></div>
+        <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
+        <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
+        {adminMessage && <p className="auth-message">{adminMessage}</p>}
       </section>}
 
       <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{if(!userEmail){e.preventDefault();setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}}}>Become a seller <ArrowRight size={17}/></a></section>
