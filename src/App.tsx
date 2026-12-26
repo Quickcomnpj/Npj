@@ -167,6 +167,13 @@ export default function App() {
       : await supabase.auth.signInWithPassword({email,password});
     if (result.error) { setAuthMessage(result.error.message); return; }
     if (authMode === "signup" && !result.data.session) { setAuthMessage("Check your email to confirm your account, then sign in."); return; }
+    if (authMode === "signin" && result.data.user) {
+      setUserId(result.data.user.id);
+      setUserEmail(result.data.user.email ?? email);
+      const {data:profile,error:profileError} = await supabase.from("profiles").select("role").eq("id",result.data.user.id).maybeSingle();
+      if (profileError) { setAppRole("customer"); setAdminMessage("Could not load administrator permissions: " + profileError.message); }
+      else { setAppRole(profile?.role ?? "customer"); setAdminMessage(""); }
+    }
     setAuthMessage("Signed in successfully.");
     setAuthOpen(false);
     setPassword("");
