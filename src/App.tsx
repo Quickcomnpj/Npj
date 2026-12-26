@@ -1,36 +1,258 @@
-import {useEffect,useMemo,useState} from "react";
-import type {FormEvent} from "react";
-import {isSupabaseConfigured,supabase} from "./lib/supabase";
-import {ArrowRight,Bike,MapPin,Search,ShoppingCart,Store,Clock3} from "lucide-react";
-type Product={id:string|number;name:string;price:number;unit:string;category:string;emoji:string;shop:string};
-const products:Product[]=[
-{id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart"},
-{id:2,name:"Whole milk",price:90,unit:"1 litre",category:"Dairy",emoji:"🥛",shop:"City Dairy & More"},
-{id:3,name:"Basmati rice",price:145,unit:"1 kg",category:"Groceries",emoji:"🍚",shop:"Sharma General Store"},
-{id:4,name:"Bananas",price:60,unit:"6 pcs",category:"Fruits",emoji:"🍌",shop:"New Nepal Fresh Mart"},
-{id:5,name:"Potato chips",price:30,unit:"1 pack",category:"Snacks",emoji:"🍟",shop:"Sharma General Store"},
-{id:6,name:"Dish wash liquid",price:110,unit:"500 ml",category:"Home care",emoji:"🧴",shop:"City Mart"},
-{id:7,name:"Red apples",price:220,unit:"1 kg",category:"Fruits",emoji:"🍎",shop:"New Nepal Fresh Mart"},
-{id:8,name:"Brown bread",price:75,unit:"400 g",category:"Bakery",emoji:"🍞",shop:"City Dairy & More"}];
-const cats=["All","Groceries","Vegetables","Fruits","Dairy","Snacks","Bakery","Home care","Other"];
-export default function App(){const[category,setCategory]=useState("All"),[search,setSearch]=useState(""),[cart,setCart]=useState<Record<string,number>>({}),[liveProducts,setLiveProducts]=useState<Product[]|null>(null),[catalogMessage,setCatalogMessage]=useState("Demo catalogue · connect Supabase to publish real shop inventory"),[authOpen,setAuthOpen]=useState(false),[authMode,setAuthMode]=useState<"signin"|"signup">("signin"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[fullName,setFullName]=useState(""),[authMessage,setAuthMessage]=useState(""),[userEmail,setUserEmail]=useState<string|null>(null);const[userId,setUserId]=useState<string|null>(null),[shop,setShop]=useState<any>(null),[shopName,setShopName]=useState(""),[shopPhone,setShopPhone]=useState(""),[shopAddress,setShopAddress]=useState(""),[shopDescription,setShopDescription]=useState(""),[shopMessage,setShopMessage]=useState(""),[productName,setProductName]=useState(""),[productPrice,setProductPrice]=useState(""),[productUnit,setProductUnit]=useState("1 piece"),[productStock,setProductStock]=useState("0"),[productMessage,setProductMessage]=useState("");
-useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>{setUserEmail(data.session?.user.email??null);setUserId(data.session?.user.id??null);});const{data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUserEmail(session?.user.email??null);setUserId(session?.user.id??null);});return()=>subscription.unsubscribe();},[]);
-async function submitAuth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase){setAuthMessage("Supabase is not configured yet. Add the project URL and anon key to environment variables.");return;}setAuthMessage("Please wait…");const result=authMode==="signup"?await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}}):await supabase.auth.signInWithPassword({email,password});if(result.error){setAuthMessage(result.error.message);return;}if(authMode==="signup"&&!result.data.session){setAuthMessage("Check your email to confirm your account, then sign in.");return;}setAuthMessage(authMode==="signup"?"Account created. Welcome to Click2Have!":"Signed in successfully.");setAuthOpen(false);setPassword("");}
-async function signOut(){if(supabase)await supabase.auth.signOut();setUserEmail(null);setUserId(null);setShop(null);}
-useEffect(()=>{let active=true;async function loadShop(){if(!supabase||!userId){setShop(null);return;}const{data}=await supabase.from("shops").select("id,name,status,phone,address,description").eq("owner_id",userId).maybeSingle();if(active)setShop(data);}void loadShop();return()=>{active=false;};},[userId]);
-async function createShop(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!userId)return;setShopMessage("Submitting shop for review…");const{data,error}=await supabase.from("shops").insert({owner_id:userId,name:shopName,phone:shopPhone,address:shopAddress,description:shopDescription,area:"Nepalgunj"}).select("id,name,status,phone,address,description").single();if(error){setShopMessage(error.message);return;}setShop(data);setShopMessage("Application submitted. Your shop is pending admin approval.");}
-async function addProduct(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!shop)return;const{data:cat}=await supabase.from("categories").select("id").eq("name","Other").maybeSingle();const{error}=await supabase.from("products").insert({shop_id:shop.id,name:productName,price:Number(productPrice),unit:productUnit,stock_quantity:Number(productStock),category_id:cat?.id??null,is_available:true});if(error){setProductMessage(error.message);return;}setProductMessage("Product saved. It will appear publicly after shop approval.");setProductName("");setProductPrice("");}
-useEffect(()=>{let active=true;async function load(){if(!supabase){setLiveProducts(null);return;}const{data,error}=await supabase.from("products").select("id,name,price,unit,shops(name),categories(name)").eq("is_available",true).order("name");if(!active)return;if(error){setCatalogMessage("Could not load live inventory. Check Supabase setup and database policies.");return;}const mapped=(data||[]).map((p:any)=>({id:p.id,name:p.name,price:Number(p.price),unit:p.unit||"piece",category:p.categories?.name||"Other",emoji:"🛍️",shop:p.shops?.name||"Local shop"}));setLiveProducts(mapped);setCatalogMessage(mapped.length?"Live inventory from approved Nepalgunj shops":"No live products yet — shops can add inventory after onboarding.");}void load();return()=>{active=false;};},[]);
-const catalogue=liveProducts??products;
-const shown=useMemo(()=>catalogue.filter(p=>(category==="All"||p.category===category)&&p.name.toLowerCase().includes(search.toLowerCase())),[catalogue,category,search]);
-const count=Object.values(cart).reduce((a,b)=>a+b,0),total=catalogue.reduce((a,p)=>a+p.price*(cart[String(p.id)]||0),0);
-const add=(id:string|number,n:number)=>setCart(c=>({...c,[String(id)]:Math.max(0,(c[String(id)]||0)+n)}));
-return <div className="shell"><div className="top">LOCAL SHOPS · QUICK DELIVERIES · NEPALGUNJ</div><header><a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a><div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div><label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label><button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail?"Account":"Sign in"}</button><button className="cart"><ShoppingCart size={18}/> Cart <b>{count}</b></button></header>
-<main><section className="hero"><div><div className="eyebrow">YOUR CITY. YOUR SHOPS.</div><h1>Good things<br/><em>are closer</em><br/>than you think.</h1><p>Discover everyday essentials from shops around Nepalgunj. Order in a few taps and get them delivered to your door.</p><a className="cta" href="#products">Start shopping <ArrowRight size={17}/></a><div className="proof"><Store/> Shop directly from local businesses <span>·</span><Bike/> Flexible delivery</div></div><div className="hero-visual"><div className="orbit"></div><div className="bag">🛍️</div><aside className="float f1">🏪 &nbsp; Local shops</aside><aside className="float f2">🛵 &nbsp; On its way!</aside><aside className="float f3">🥑 &nbsp; Fresh picks</aside></div></section>
-<section className="trust"><div><Store/><span><b>Shop local</b><small>Real neighbourhood stores</small></span></div><div><Bike/><span><b>Flexible delivery</b><small>Our riders or shop delivery</small></span></div><div><Clock3/><span><b>Quick fulfilment</b><small>Direct from the seller</small></span></div></section>
-<section id="products" className="catalog"><div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p><nav>{cats.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav><div className="grid">{shown.map(p=><article key={p.id}><div className="visual"><span>{p.emoji}</span><small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>Rs. {p.price}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p.id,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p.id,1)}>+</button></div>:<button className="add" onClick={()=>add(p.id,1)}>ADD +</button>}</footer></div></article>)}</div>{!shown.length&&<p>No matching products. Try another search.</p>}</section>
-<section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{if(!userEmail){e.preventDefault();setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}}}>Become a seller <ArrowRight size={17}/></a></section>
-{userEmail&&<section id="seller-dashboard" className="seller-dashboard"><div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Signed in as {userEmail}. Shop applications are reviewed before products become visible to customers.</p>{!shop?<form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form>:<>{shop.status==="approved"?<form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3><input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/><button className="auth-submit">Save product</button></form>:<p className="shop-status">Application status: <strong>{shop.status}</strong>. You can add products after approval.</p>}{productMessage&&<p className="auth-message">{productMessage}</p>}</>}{shopMessage&&<p className="auth-message">{shopMessage}</p>}</section>}
-<section className="how"><div className="eyebrow">SIMPLE AS 1, 2, 3</div><h2>Local shopping, made easy.</h2><div className="steps"><div><b>01</b><h3>Find what you need</h3><p>Browse products from nearby shops.</p></div><div><b>02</b><h3>Place your order</h3><p>Choose essentials and confirm delivery.</p></div><div><b>03</b><h3>Get it at your door</h3><p>Your shop or a Click2Have rider delivers.</p></div></div></section></main>
-<footer className="bottom"><a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a><span>Closer shops. Easier days.</span><small>© {new Date().getFullYear()} Click2Have · Nepalgunj</small></footer>
-{authOpen&&<div className="auth-backdrop" onClick={()=>setAuthOpen(false)}><section className="auth-card" onClick={e=>e.stopPropagation()}><button className="auth-close" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO CLICK2HAVE</div><h2>{authMode==="signup"?"Create your account":"Sign in"}</h2><p>Shop from local businesses around Nepalgunj.</p><form onSubmit={submitAuth}>{authMode==="signup"&&<input required value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Full name"/>}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address"/><input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (at least 6 characters)"/><button type="submit" className="auth-submit">{authMode==="signup"?"Create account":"Sign in"}</button></form>{authMessage&&<p className="auth-message">{authMessage}</p>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthMessage("");}}>{authMode==="signup"?"Already registered? Sign in":"New to Click2Have? Create an account"}</button>{userEmail&&<button className="auth-switch" onClick={signOut}>Sign out of {userEmail}</button>}</section></div>}{count>0&&<div className="cartbar"><span>{count} items · Rs. {total}</span><button onClick={()=>alert("Checkout is not enabled yet. Secure server-side order processing is the next build step.")}>View cart <ArrowRight size={16}/></button></div>}</div>}
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut } from "lucide-react";
+import { supabase } from "./lib/supabase";
+
+type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; shop: string; shopId: string | null; shopDelivery: boolean };
+type Order = { id: string; order_number: number; status: string; delivery_mode: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
+const demoProducts: Product[] = [
+  {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
+  {id:2,name:"Whole milk",price:90,unit:"1 litre",category:"Dairy",emoji:"🥛",shop:"City Dairy & More",shopId:null,shopDelivery:false},
+  {id:3,name:"Basmati rice",price:145,unit:"1 kg",category:"Groceries",emoji:"🍚",shop:"Sharma General Store",shopId:null,shopDelivery:false},
+  {id:4,name:"Bananas",price:60,unit:"6 pcs",category:"Fruits",emoji:"🍌",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
+  {id:5,name:"Potato chips",price:30,unit:"1 pack",category:"Snacks",emoji:"🍟",shop:"Sharma General Store",shopId:null,shopDelivery:false},
+  {id:6,name:"Dish wash liquid",price:110,unit:"500 ml",category:"Home care",emoji:"🧴",shop:"City Mart",shopId:null,shopDelivery:false},
+  {id:7,name:"Red apples",price:220,unit:"1 kg",category:"Fruits",emoji:"🍎",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
+  {id:8,name:"Brown bread",price:75,unit:"400 g",category:"Bakery",emoji:"🍞",shop:"City Dairy & More",shopId:null,shopDelivery:false}
+];
+const categories = ["All","Groceries","Vegetables","Fruits","Dairy","Snacks","Bakery","Home care","Other"];
+const money = (value: number) => `Rs. ${Number(value || 0).toLocaleString("en-IN")}`;
+const statusLabel = (value: string) => value.replaceAll("_"," ");
+
+export default function App() {
+  const [category,setCategory] = useState("All");
+  const [search,setSearch] = useState("");
+  const [cart,setCart] = useState<Record<string,number>>({});
+  const [liveProducts,setLiveProducts] = useState<Product[] | null>(null);
+  const [catalogMessage,setCatalogMessage] = useState("Demo catalogue · real inventory appears when approved shops add products");
+  const [authOpen,setAuthOpen] = useState(false);
+  const [authMode,setAuthMode] = useState<"signin"|"signup">("signin");
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
+  const [fullName,setFullName] = useState("");
+  const [authMessage,setAuthMessage] = useState("");
+  const [userEmail,setUserEmail] = useState<string|null>(null);
+  const [userId,setUserId] = useState<string|null>(null);
+  const [shop,setShop] = useState<any>(null);
+  const [shopName,setShopName] = useState("");
+  const [shopPhone,setShopPhone] = useState("");
+  const [shopAddress,setShopAddress] = useState("");
+  const [shopDescription,setShopDescription] = useState("");
+  const [shopMessage,setShopMessage] = useState("");
+  const [productName,setProductName] = useState("");
+  const [productPrice,setProductPrice] = useState("");
+  const [productUnit,setProductUnit] = useState("1 piece");
+  const [productStock,setProductStock] = useState("0");
+  const [productMessage,setProductMessage] = useState("");
+  const [checkoutOpen,setCheckoutOpen] = useState(false);
+  const [recipientName,setRecipientName] = useState("");
+  const [deliveryPhone,setDeliveryPhone] = useState("");
+  const [addressLine,setAddressLine] = useState("");
+  const [area,setArea] = useState("Nepalgunj");
+  const [landmark,setLandmark] = useState("");
+  const [deliveryMode,setDeliveryMode] = useState("platform_rider");
+  const [checkoutMessage,setCheckoutMessage] = useState("");
+  const [placingOrder,setPlacingOrder] = useState(false);
+  const [customerOrders,setCustomerOrders] = useState<Order[]>([]);
+  const [sellerOrders,setSellerOrders] = useState<Order[]>([]);
+  const [orderMessage,setOrderMessage] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({data}) => {
+      setUserEmail(data.session?.user.email ?? null);
+      setUserId(data.session?.user.id ?? null);
+      setRecipientName(String(data.session?.user.user_metadata?.full_name ?? ""));
+    });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,session) => {
+      setUserEmail(session?.user.email ?? null);
+      setUserId(session?.user.id ?? null);
+      if (session?.user.user_metadata?.full_name) setRecipientName(String(session.user.user_metadata.full_name));
+    });
+    return () => subscription.unsubscribe();
+  },[]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProducts() {
+      if (!supabase) { setLiveProducts(null); return; }
+      const {data,error} = await supabase.from("products").select("id,name,price,unit,shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
+      if (!active) return;
+      if (error) { setCatalogMessage("Could not load live inventory. Please try again later."); return; }
+      const mapped: Product[] = (data || []).map((p:any) => ({
+        id:p.id,name:p.name,price:Number(p.price),unit:p.unit || "piece",category:p.categories?.name || "Other",
+        emoji:"🛍️",shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
+      }));
+      setLiveProducts(mapped);
+      setCatalogMessage(mapped.length ? "Live stock from approved Nepalgunj shops · order directly from the seller" : "No approved shop inventory yet. Local shops can onboard and add products.");
+    }
+    void loadProducts();
+    return () => { active = false; };
+  },[]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadShop() {
+      if (!supabase || !userId) { setShop(null); return; }
+      const {data} = await supabase.from("shops").select("id,name,status,phone,address,description,accepts_shop_delivery").eq("owner_id",userId).maybeSingle();
+      if (active) setShop(data);
+    }
+    void loadShop();
+    return () => { active = false; };
+  },[userId]);
+
+  async function refreshOrders() {
+    if (!supabase || !userId) return;
+    const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,shops(name),order_items(product_name_snapshot,quantity)").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
+    if (!error) setCustomerOrders((data || []) as unknown as Order[]);
+    if (shop?.id) {
+      const {data:sellerData,error:sellerError} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,order_items(product_name_snapshot,quantity),customer_addresses(recipient_name,phone,address_line,area,landmark)").eq("shop_id",shop.id).order("created_at",{ascending:false}).limit(50);
+      if (!sellerError) setSellerOrders((sellerData || []) as unknown as Order[]);
+      else setOrderMessage(sellerError.message);
+    }
+  }
+
+  useEffect(() => { void refreshOrders(); },[userId,shop?.id]);
+
+  async function submitAuth(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase) { setAuthMessage("Sign-in is temporarily unavailable."); return; }
+    setAuthMessage("Please wait…");
+    const result = authMode === "signup"
+      ? await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}})
+      : await supabase.auth.signInWithPassword({email,password});
+    if (result.error) { setAuthMessage(result.error.message); return; }
+    if (authMode === "signup" && !result.data.session) { setAuthMessage("Check your email to confirm your account, then sign in."); return; }
+    setAuthMessage("Signed in successfully.");
+    setAuthOpen(false);
+    setPassword("");
+  }
+
+  async function signOut() {
+    if (supabase) await supabase.auth.signOut();
+    setUserEmail(null); setUserId(null); setShop(null); setCustomerOrders([]); setSellerOrders([]);
+  }
+
+  async function createShop(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !userId) return;
+    setShopMessage("Submitting shop for review…");
+    const {data,error} = await supabase.from("shops").insert({owner_id:userId,name:shopName,phone:shopPhone,address:shopAddress,description:shopDescription,area:"Nepalgunj"}).select("id,name,status,phone,address,description,accepts_shop_delivery").single();
+    if (error) { setShopMessage(error.message); return; }
+    setShop(data); setShopMessage("Application submitted. Your shop is pending admin approval.");
+  }
+
+  async function addProduct(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !shop) return;
+    const {data:cat} = await supabase.from("categories").select("id").eq("name","Other").maybeSingle();
+    const {error} = await supabase.from("products").insert({shop_id:shop.id,name:productName,price:Number(productPrice),unit:productUnit,stock_quantity:Number(productStock),category_id:cat?.id ?? null,is_available:true});
+    if (error) { setProductMessage(error.message); return; }
+    setProductMessage("Product saved. Refresh the catalogue to see approved shop inventory.");
+    setProductName(""); setProductPrice(""); setProductStock("0");
+  }
+
+  const catalogue = liveProducts ?? demoProducts;
+  const shown = useMemo(() => catalogue.filter(p => (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.toLowerCase())),[catalogue,category,search]);
+  const cartItems = catalogue.filter(p => (cart[String(p.id)] || 0) > 0);
+  const count = Object.values(cart).reduce((a,b) => a+b,0);
+  const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
+  const cartShopId = cartItems[0]?.shopId ?? null;
+
+  function add(product:Product,delta:number) {
+    if (delta > 0 && cartItems.length && cartShopId && product.shopId !== cartShopId) {
+      setCheckoutMessage("Click2Have MVP accepts one shop per order. Please finish this cart before adding another shop's products.");
+      return;
+    }
+    setCart(current => ({...current,[String(product.id)]:Math.max(0,(current[String(product.id)] || 0)+delta)}));
+    setCheckoutMessage("");
+  }
+
+  async function placeOrder(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !userId) { setCheckoutMessage("Please sign in before placing an order."); return; }
+    if (!cartItems.length || cartItems.some(p => !p.shopId)) { setCheckoutMessage("These are preview products. Checkout opens when a local shop publishes live inventory."); return; }
+    if (new Set(cartItems.map(p=>p.shopId)).size !== 1) { setCheckoutMessage("Please place separate orders for each shop."); return; }
+    setPlacingOrder(true); setCheckoutMessage("Checking stock and placing your order…");
+    const {data,error} = await supabase.rpc("place_marketplace_order",{
+      p_items:cartItems.map(p=>({product_id:String(p.id),quantity:cart[String(p.id)]})),
+      p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode
+    });
+    setPlacingOrder(false);
+    if (error) { setCheckoutMessage(error.message); return; }
+    const created = Array.isArray(data) ? data[0] : data;
+    setCheckoutMessage(`Order #${created?.order_number ?? ""} placed successfully. Pay cash on delivery.`);
+    setCart({}); setCheckoutOpen(false); await refreshOrders();
+  }
+
+  async function updateSellerOrder(orderId:string,status:string) {
+    if (!supabase) return;
+    setOrderMessage("Updating order…");
+    const {error} = await supabase.from("orders").update({status}).eq("id",orderId);
+    if (error) { setOrderMessage(error.message); return; }
+    setOrderMessage("Order status updated."); await refreshOrders();
+  }
+
+  return <div className="shell">
+    <div className="top">LOCAL SHOPS · QUICK DELIVERIES · NEPALGUNJ</div>
+    <header>
+      <a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a>
+      <div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
+      <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>
+      <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
+      <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>
+    </header>
+
+    <main>
+      <section className="hero">
+        <div><div className="eyebrow">YOUR CITY. YOUR SHOPS.</div><h1>Good things<br/><em>are closer</em><br/>than you think.</h1><p>Discover everyday essentials from shops around Nepalgunj. Order in a few taps and get them delivered to your door.</p><a className="cta" href="#products">Start shopping <ArrowRight size={17}/></a><div className="proof"><Store/> Shop directly from local businesses <span>·</span><Bike/> Flexible delivery</div></div>
+        <div className="hero-visual"><div className="orbit"></div><div className="bag">🛍️</div><aside className="float f1">🏪 &nbsp; Local shops</aside><aside className="float f2">🛵 &nbsp; On its way!</aside><aside className="float f3">🥑 &nbsp; Fresh picks</aside></div>
+      </section>
+
+      <section className="trust"><div><Store/><span><b>Shop local</b><small>Real neighbourhood stores</small></span></div><div><Bike/><span><b>Flexible delivery</b><small>Our riders or shop delivery</small></span></div><div><Clock3/><span><b>Quick fulfilment</b><small>Direct from the seller</small></span></div></section>
+
+      <section id="products" className="catalog">
+        <div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p>
+        <nav>{categories.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav>
+        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual"><span>{p.emoji}</span><small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
+        {!shown.length && <p>No matching products. Try another search.</p>}
+      </section>
+
+      {checkoutOpen && <section className="checkout-panel">
+        <div className="eyebrow">YOUR BASKET</div><h2>Review your order</h2>
+        {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal · delivery fee confirmed by seller</span><b>{money(total)}</b></div>
+          {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
+            <h3>Delivery details</h3><input required value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>setDeliveryPhone(e.target.value)} placeholder="Phone number"/><input required value={addressLine} onChange={e=>setAddressLine(e.target.value)} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>setArea(e.target.value)} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>setLandmark(e.target.value)} placeholder="Landmark (optional)"/></div>
+            <label className="field-label">Delivery option</label><select value={deliveryMode} onChange={e=>setDeliveryMode(e.target.value)}><option value="platform_rider">Click2Have rider (availability to be confirmed)</option><option value="shop_delivery">Shopkeeper delivery</option><option value="customer_pickup">Pick up from shop</option></select>
+            <p className="shop-status">Payment: Cash on delivery. This order goes to one local shop. Final delivery fee is confirmed by the shop.</p><button className="auth-submit" disabled={placingOrder}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
+          </form>}
+        </> : <p>Your cart is empty. Add products to get started.</p>}
+        {checkoutMessage && <p className="auth-message">{checkoutMessage}</p>}
+      </section>}
+
+      <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{if(!userEmail){e.preventDefault();setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}}}>Become a seller <ArrowRight size={17}/></a></section>
+
+      {userEmail && <section className="account-panel">
+        <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
+        <div className="orders-block"><h3>Your orders</h3>{customerOrders.length ? customerOrders.map(o=><article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small></div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
+      </section>}
+
+      {userEmail && <section id="seller-dashboard" className="seller-dashboard">
+        <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
+        {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
+          <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
+          {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3><input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/><button className="auth-submit">Save product</button></form>
+            <div className="orders-block"><h3>Incoming orders</h3>{sellerOrders.length ? sellerOrders.map(o=><article className="order-card seller-order" key={o.id}><div><b>Order #{o.order_number} · {money(o.total)}</b><span>{new Date(o.created_at).toLocaleString()} · {statusLabel(o.delivery_mode)}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small>{o.customer_addresses && <small>Deliver to: {o.customer_addresses.recipient_name}, {o.customer_addresses.phone}, {o.customer_addresses.address_line}, {o.customer_addresses.area}{o.customer_addresses.landmark ? ` · ${o.customer_addresses.landmark}` : ""}</small>}</div><div className="seller-order-actions"><span className="status-pill">{statusLabel(o.status)}</span>{o.status==="placed" && <button onClick={()=>updateSellerOrder(o.id,"accepted")}>Accept order</button>}{o.status==="accepted" && <button onClick={()=>updateSellerOrder(o.id,"preparing")}>Start preparing</button>}{o.status==="preparing" && <button onClick={()=>updateSellerOrder(o.id,"ready_for_pickup")}>Ready for pickup</button>}{o.status==="ready_for_pickup" && o.delivery_mode==="shop_delivery" && <button onClick={()=>updateSellerOrder(o.id,"delivered")}>Mark delivered</button>}</div></article>) : <p className="shop-status">New customer orders will appear here.</p>}</div>
+          </> : <p>You can add products and receive orders after approval.</p>}
+        </>}
+        {(shopMessage||productMessage||orderMessage) && <p className="auth-message">{shopMessage || productMessage || orderMessage}</p>}
+      </section>}
+
+      <section className="how"><div className="eyebrow">SIMPLE AS 1, 2, 3</div><h2>Local shopping, made easy.</h2><div className="steps"><div><b>01</b><h3>Find what you need</h3><p>Browse products from nearby shops.</p></div><div><b>02</b><h3>Place your order</h3><p>Choose essentials and confirm delivery.</p></div><div><b>03</b><h3>Get it at your door</h3><p>Your shop or a Click2Have rider delivers.</p></div></div></section>
+    </main>
+
+    <footer className="bottom"><a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a><span>Closer shops. Easier days.</span><small>© {new Date().getFullYear()} Click2Have · Nepalgunj</small></footer>
+    {authOpen && <div className="auth-backdrop" onClick={()=>setAuthOpen(false)}><section className="auth-card" onClick={e=>e.stopPropagation()}><button className="auth-close" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO CLICK2HAVE</div><h2>{authMode==="signup"?"Create your account":"Sign in"}</h2><p>Shop from local businesses around Nepalgunj.</p><form onSubmit={submitAuth}>{authMode==="signup" && <input required value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Full name"/>}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address"/><input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (at least 6 characters)"/><button type="submit" className="auth-submit"> {authMode==="signup"?"Create account":"Sign in"} </button></form>{authMessage && <p className="auth-message">{authMessage}</p>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthMessage("");}}>{authMode==="signup"?"Already registered? Sign in":"New to Click2Have? Create an account"}</button></section></div>}
+    {count>0 && <div className="cartbar"><span>{count} items · {money(total)}</span><button onClick={()=>setCheckoutOpen(v=>!v)}> {checkoutOpen?"Hide checkout":"Review cart"} <ArrowRight size={16}/></button></div>}
+  </div>;
+}
