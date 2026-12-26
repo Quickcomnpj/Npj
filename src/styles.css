@@ -12,3 +12,28 @@
 .seller-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .shop-status{padding:12px;background:#f5f3ec;border-radius:8px}
 @media(max-width:600px){.seller-dashboard{margin:-25px 14px 55px;padding:20px}.seller-fields{grid-template-columns:1fr}}
+
+.checkout-panel,.account-panel{max-width:1070px;margin:0 auto 65px;padding:28px 32px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.checkout-panel h2,.account-panel h2{font:800 25px Manrope;margin:8px 0 18px}
+.checkout-lines{display:grid;gap:8px}
+.checkout-line{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:10px 0;font-size:12px}
+.checkout-line span{flex:1}.checkout-line small{color:var(--muted)}.checkout-line button{border:0;background:none;color:var(--orange);font-size:11px}
+.checkout-total{display:flex;justify-content:space-between;padding:16px 0;font-size:12px}
+.checkout-form{display:grid;gap:10px;max-width:620px;margin-top:15px}
+.checkout-form h3,.orders-block h3{font:700 17px Manrope;margin:10px 0}
+.checkout-form input,.checkout-form select{width:100%;border:1px solid #e5dfd5;border-radius:8px;padding:12px;font:inherit;font-size:12px;background:white}
+.field-label{font-size:11px;font-weight:700;color:var(--muted)}
+.checkout-form .seller-fields{grid-template-columns:1fr 1fr}
+.checkout-form .shop-status{margin:0;font-size:11px;line-height:1.6}
+.account-panel{margin-top:-35px}
+.account-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.account-heading p{font-size:12px;color:var(--muted)}
+.outline-action{display:flex;align-items:center;gap:7px;background:white;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:11px}
+.orders-block{margin-top:24px}
+.order-card{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:15px 0;border-top:1px solid var(--line);font-size:12px}
+.order-card>div:first-child{display:grid;gap:6px;min-width:0}
+.order-card span,.order-card small{color:var(--muted);font-size:11px}
+.order-meta,.seller-order-actions{display:grid;justify-items:end;gap:8px;white-space:nowrap}
+.status-pill{background:#f3f2ec;border-radius:20px;padding:6px 9px;color:#4e634d!important;font-size:10px!important;text-transform:capitalize}
+.seller-order-actions button{border:0;background:var(--green);color:white;border-radius:7px;padding:8px 10px;font-size:10px;font-weight:700}
+@media(max-width:600px){.checkout-panel,.account-panel{margin:0 14px 50px;padding:20px}.checkout-form .seller-fields{grid-template-columns:1fr}.account-heading{align-items:flex-start}.order-card{gap:10px}.order-meta,.seller-order-actions{white-space:normal}.seller-order{display:grid}.seller-order-actions{display:flex;align-items:center;justify-items:start;flex-wrap:wrap}}
