@@ -6,6 +6,8 @@ import { supabase } from "./lib/supabase";
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
 type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
+type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
+type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
   {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
@@ -72,6 +74,11 @@ export default function App() {
   const [adminShops,setAdminShops] = useState<AdminShop[]>([]);
   const [adminMessage,setAdminMessage] = useState("");
   const [adminLoading,setAdminLoading] = useState(false);
+  const [riderProfiles,setRiderProfiles] = useState<RiderProfile[]>([]);
+  const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
+  const [selectedRiders,setSelectedRiders] = useState<Record<string,string>>({});
+  const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
+  const [riderMessage,setRiderMessage] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -126,6 +133,69 @@ export default function App() {
     void loadRole();
     return () => { active = false; };
   },[userId]);
+
+  async function refreshRiderAdminData() {
+    if (!supabase || appRole !== "admin") return;
+    const [{data:profiles,error:profilesError},{data:orders,error:ordersError}] = await Promise.all([
+      supabase.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}).limit(100),
+      supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100)
+    ]);
+    if (profilesError) setAdminMessage("Rider roster: " + profilesError.message);
+    else setRiderProfiles((profiles || []) as RiderProfile[]);
+    if (ordersError) setAdminMessage("Delivery orders: " + ordersError.message);
+    else setDeliveryAdminOrders((orders || []) as unknown as DeliveryAdminOrder[]);
+  }
+
+  useEffect(() => {
+    if (appRole === "admin") void refreshRiderAdminData();
+  },[appRole]);
+
+  async function changeProfileRole(profileId:string,role:"customer"|"rider") {
+    if (!supabase || appRole !== "admin") return;
+    setRiderMessage("Updating account role…");
+    const {error} = await supabase.from("profiles").update({role}).eq("id",profileId);
+    if (error) { setRiderMessage(error.message); return; }
+    setRiderProfiles(current=>current.map(profile=>profile.id===profileId?{...profile,role}:profile));
+    setRiderMessage("Account role updated.");
+  }
+
+  async function assignDeliveryRider(orderId:string) {
+    if (!supabase || appRole !== "admin") return;
+    const riderId = selectedRiders[orderId];
+    if (!riderId) { setRiderMessage("Select a rider first."); return; }
+    setRiderMessage("Assigning rider…");
+    const {error} = await supabase.from("delivery_assignments").upsert({order_id:orderId,rider_id:riderId,picked_up_at:null,delivered_at:null},{onConflict:"order_id"});
+    if (error) { setRiderMessage(error.message); return; }
+    setRiderMessage("Rider assigned successfully.");
+    await refreshRiderAdminData();
+  }
+
+  async function refreshRiderAssignments() {
+    if (!supabase || !userId || appRole !== "rider") return;
+    const {data,error} = await supabase.from("delivery_assignments").select("id,order_id,rider_id,picked_up_at,delivered_at,orders(id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).order("picked_up_at",{ascending:true});
+    if (error) { setRiderMessage(error.message); return; }
+    setRiderAssignments(data || []);
+  }
+
+  useEffect(() => {
+    if (appRole === "rider") void refreshRiderAssignments();
+  },[userId,appRole]);
+
+  async function updateRiderDelivery(assignment:any,action:"pickup"|"deliver") {
+    if (!supabase || !userId) return;
+    const order = assignment.orders;
+    if (!order) return;
+    setRiderMessage(action==="pickup"?"Confirming rider pickup…":"Recording delivery and cash collection…");
+    const now = new Date().toISOString();
+    const orderUpdate = action==="pickup" ? {status:"picked_up"} : {status:"delivered",payment_status:"paid"};
+    const {error:orderError} = await supabase.from("orders").update(orderUpdate).eq("id",order.id);
+    if (orderError) { setRiderMessage(orderError.message); return; }
+    const assignmentUpdate = action==="pickup" ? {picked_up_at:now} : {delivered_at:now};
+    const {error:assignmentError} = await supabase.from("delivery_assignments").update(assignmentUpdate).eq("id",assignment.id).eq("rider_id",userId);
+    if (assignmentError) { setRiderMessage("Order status saved, but delivery timestamp failed: " + assignmentError.message); return; }
+    setRiderMessage(action==="pickup"?"Pickup confirmed. Deliver the order to the customer.":"Delivery confirmed and COD payment recorded as paid.");
+    await refreshRiderAssignments();
+  }
 
   async function refreshAdminShops() {
     if (!supabase || appRole !== "admin") return;
@@ -332,7 +402,27 @@ export default function App() {
         <div className="admin-head"><div><div className="eyebrow">CLICK2HAVE OPERATIONS</div><h2>Admin dashboard</h2><p>Review local shop applications and manage shop access.</p></div><button className="outline-action" onClick={()=>void refreshAdminShops()} disabled={adminLoading}>{adminLoading?"Refreshing…":"Refresh shops"}</button></div>
         <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
         <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
+        
+        <div className="orders-block rider-admin">
+          <div className="inventory-heading"><h3>Rider accounts</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh riders & orders</button></div>
+          <p className="shop-status">Create an account using Sign up, then promote that account to Rider here. Only approved rider-role accounts can be assigned deliveries.</p>
+          {riderProfiles.length ? riderProfiles.map(profile=><article className="inventory-card" key={profile.id}><div className="inventory-product"><div><b>{profile.full_name || "Unnamed account"}</b><span>{profile.phone || "No phone saved"}</span><small>Role: {profile.role}</small></div><div className="inventory-actions">{profile.role!=="rider" && <button className="outline-action" onClick={()=>void changeProfileRole(profile.id,"rider")}>Make rider</button>}{profile.role==="rider" && <button className="outline-action danger-action" onClick={()=>void changeProfileRole(profile.id,"customer")}>Remove rider role</button>}</div></div></article>) : <p className="shop-status">No accounts found.</p>}
+        </div>
+        <div className="orders-block rider-admin">
+          <h3>Orders waiting for a Click2Have rider</h3>
+          {deliveryAdminOrders.length ? deliveryAdminOrders.map(order=>{const assignedId=order.delivery_assignments?.[0]?.rider_id || "";return <article className="order-card" key={order.id}><div><b>Order #{order.order_number} · {money(order.total)}</b><span>{order.shops?.name || "Local shop"} · {statusLabel(order.status)}</span><small>{order.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small><small>{assignedId ? "Rider assigned" : "Awaiting rider assignment"}</small></div><div className="seller-order-actions"><select value={selectedRiders[order.id] ?? assignedId} onChange={e=>setSelectedRiders(current=>({...current,[order.id]:e.target.value}))}><option value="">Select rider</option>{riderProfiles.filter(profile=>profile.role==="rider").map(profile=><option key={profile.id} value={profile.id}>{profile.full_name || profile.phone || "Rider account"}</option>)}</select><button onClick={()=>void assignDeliveryRider(order.id)}>Assign rider</button></div></article>}) : <p className="shop-status">No platform-rider orders are waiting at ready-for-pickup.</p>}
+        </div>
+        {riderMessage && <p className="auth-message">{riderMessage}</p>}
+
         {adminMessage && <p className="auth-message">{adminMessage}</p>}
+      </section>}
+
+
+      {userEmail && appRole === "rider" && <section className="seller-dashboard">
+        <div className="eyebrow">CLICK2HAVE RIDER</div><h2>My deliveries</h2><p>Only deliveries assigned to your rider account appear here.</p>
+        <div className="inventory-heading"><span>{riderAssignments.length} assigned delivery record(s)</span><button className="outline-action" onClick={()=>void refreshRiderAssignments()}>Refresh</button></div>
+        {riderAssignments.length ? riderAssignments.map(assignment=>{const order=assignment.orders;return <article className="order-card seller-order" key={assignment.id}><div><b>Order #{order?.order_number} · {money(order?.total || 0)}</b><span>{order?.shops?.name || "Local shop"} · {statusLabel(order?.status || "unknown")}</span><small>{order?.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small>{assignment.picked_up_at && <small>Picked up: {new Date(assignment.picked_up_at).toLocaleString()}</small>}</div><div className="seller-order-actions"><span className="status-pill">{statusLabel(order?.status || "unknown")}</span>{order?.status==="ready_for_pickup" && !assignment.picked_up_at && <button onClick={()=>void updateRiderDelivery(assignment,"pickup")}>Confirm pickup</button>}{order?.status==="picked_up" && !assignment.delivered_at && <button onClick={()=>void updateRiderDelivery(assignment,"deliver")}>Delivered & cash received</button>}{assignment.delivered_at && <span className="shop-status">Delivered · COD paid</span>}</div></article>}) : <p className="shop-status">No deliveries assigned yet. Contact the Click2Have admin.</p>}
+        {riderMessage && <p className="auth-message">{riderMessage}</p>}
       </section>}
 
       <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{if(!userEmail){e.preventDefault();setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}}}>Become a seller <ArrowRight size={17}/></a></section>
