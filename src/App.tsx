@@ -101,9 +101,10 @@ export default function App() {
       if (!supabase || !userId) { setAppRole("customer"); setAdminShops([]); return; }
       const {data,error} = await supabase.from("profiles").select("role").eq("id",userId).maybeSingle();
       if (!active) return;
-      if (error) { setAppRole("customer"); return; }
+      if (error) { setAppRole("customer"); setAdminMessage("Role lookup failed: " + error.message); return; }
       const role = data?.role || "customer";
       setAppRole(role);
+      setAdminMessage(data?.role ? "Signed-in role loaded: " + role : "No profile role was returned for this account.");
       if (role === "admin") {
         const {data:shops,error:shopsError} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
         if (!active) return;
@@ -292,6 +293,7 @@ export default function App() {
 
       {userEmail && <section className="account-panel">
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
+        {appRole !== "admin" && <p className="auth-message">Account access: {appRole}. {adminMessage || "Administrator access has not loaded."}</p>}
         <div className="orders-block"><h3>Your orders</h3>{customerOrders.length ? customerOrders.map(o=><article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small></div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
       </section>}
 
