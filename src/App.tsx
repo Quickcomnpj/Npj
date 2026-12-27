@@ -235,27 +235,34 @@ export default function App() {
     let active = true;
     async function loadRole() {
       if (!supabase || !userId) { setAppRole("customer"); setAdminShops([]); return; }
-      const [{data,error},{data:roleRows, error:rolesError},{data:ownedShops,error:ownedShopsError}] = await Promise.all([
+      const [{data,error},{data:roleRows, error:rolesError}] = await Promise.all([
         supabase.from("profiles").select("role").eq("id",userId).maybeSingle(),
-        supabase.from("user_app_roles").select("role").eq("user_id",userId),
-        supabase.from("shops").select("id").eq("owner_id",userId).limit(1)
+        supabase.from("user_app_roles").select("role").eq("user_id",userId)
       ]);
       if (!active) return;
-      if (error || rolesError || ownedShopsError) { setAppRole("customer"); setAvailableRoles(["customer"]); setAdminMessage("Role lookup failed: " + (error?.message || rolesError?.message || ownedShopsError?.message)); return; }
+      // Never downgrade a valid account to Customer because an unrelated shop query fails.
+      if (error || rolesError) {
+        setAdminMessage("Account access lookup failed: " + (error?.message || rolesError?.message));
+        return;
+      }
       const baseRole = data?.role || "customer";
       const roles = Array.from(new Set([baseRole, ...(roleRows || []).map((item:any)=>item.role)]));
-      // A shop owner is a Seller only when the account is not already a dedicated Admin or Rider.
-      if (!roles.includes("admin") && !roles.includes("rider") && baseRole === "customer" && (ownedShops || []).length > 0) {
-        roles.splice(0, roles.length, "seller");
+      // Only infer Seller access from shop ownership for accounts without an explicit Admin/Rider role.
+      let shopLookupWarning = "";
+      if (!roles.includes("admin") && !roles.includes("rider") && baseRole === "customer") {
+        const {data:ownedShops,error:ownedShopsError} = await supabase.from("shops").select("id").eq("owner_id",userId).limit(1);
+        if (!active) return;
+        if (ownedShopsError) shopLookupWarning = " Seller lookup unavailable: " + ownedShopsError.message;
+        else if ((ownedShops || []).length > 0) roles.splice(0, roles.length, "seller");
       }
       const role = roles.includes("admin") ? "admin" : roles.includes("rider") ? "rider" : roles.includes("seller") ? "seller" : "customer";
       setAvailableRoles(roles);
       setAppRole(role);
-      setAdminMessage("Available access: " + roles.join(", ") + ". Active: " + role + ".");
+      setAdminMessage("Available access: " + roles.join(", ") + ". Active: " + role + "." + shopLookupWarning);
       if (role === "admin") {
         const {data:shops,error:shopsError} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
         if (!active) return;
-        if (shopsError) setAdminMessage(shopsError.message);
+        if (shopsError) setAdminMessage("Admin access active. Shop list could not load: " + shopsError.message);
         else setAdminShops(await attachSellerContactDetails(shops || []));
       } else setAdminShops([]);
     }
