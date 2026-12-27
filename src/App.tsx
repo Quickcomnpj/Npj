@@ -417,7 +417,7 @@ export default function App() {
   async function saveMasterImage(productId:string) {
     if (!supabase || appRole !== "admin") return;
     const imageUrl = masterImageDraft.trim();
-    if (imageUrl && !/^https?:\\/\\//i.test(imageUrl)) { setAdminMessage("Please enter a valid image URL starting with https://"); return; }
+    if (imageUrl && !/^https?:\/\//i.test(imageUrl)) { setAdminMessage("Please enter a valid image URL starting with https://"); return; }
     const {error} = await supabase.from("catalog_products").update({image_url:imageUrl || null}).eq("id",productId);
     if (error) { setAdminMessage("Could not update catalogue image: " + error.message); return; }
     setMasterProducts(current=>current.map(item=>item.id===productId?{...item,image_url:imageUrl || null}:item));
