@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut, Heart, Eye, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import { LocationPicker } from "./LocationPicker";
+import type { DeliveryAddress } from "./LocationPicker";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
 type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; catalog_products?: { image_url: string | null } | null; categories?: { name: string } | null };
@@ -136,6 +138,8 @@ export default function App() {
   const [editProductImageUrl,setEditProductImageUrl] = useState("");
   const [productMessage,setProductMessage] = useState("");
   const [checkoutOpen,setCheckoutOpen] = useState(false);
+  const [locationOpen,setLocationOpen] = useState(false);
+  const [selectedDeliveryAddress,setSelectedDeliveryAddress] = useState<DeliveryAddress | null>(null);
   const [recipientName,setRecipientName] = useState("");
   const [deliveryPhone,setDeliveryPhone] = useState("");
   const [addressLine,setAddressLine] = useState("");
@@ -994,6 +998,10 @@ export default function App() {
     setPlacingOrder(false);
     if (error) { setCheckoutMessage(error.message); return; }
     const created = Array.isArray(data) ? data[0] : data;
+    if (selectedDeliveryAddress && created?.order_id) {
+      const {data:orderAddress} = await supabase.from("orders").select("address_id").eq("id",created.order_id).maybeSingle();
+      if (orderAddress?.address_id) await supabase.from("customer_addresses").update({label:selectedDeliveryAddress.label,latitude:selectedDeliveryAddress.latitude,longitude:selectedDeliveryAddress.longitude}).eq("id",orderAddress.address_id).eq("customer_id",userId);
+    }
     setCheckoutMessage(`Order #${created?.order_number ?? ""} placed successfully. ${checkoutPaymentMethod==="wallet"?"Paid from Click2Have Wallet.":"Pay cash on delivery."}`);
     setCart({}); setCheckoutOpen(false); await refreshOrders();
     if (checkoutPaymentMethod==="wallet") await refreshWallet();
@@ -1021,7 +1029,7 @@ export default function App() {
     <header>
       <a className="brand" href="/" aria-label="Click2Have home"><img src="/logo.svg" alt="Click2Have — Everything you need, just a click away" style={{width:"220px",height:"54px",objectFit:"contain",display:"block"}} /></a>
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
-      {(!userEmail || appRole==="customer") && <button type="button" className="header-location" aria-label="Delivery location: Nepalgunj" onClick={()=>setCheckoutOpen(true)}><MapPin size={19}/><span><small>Delivering to</small><strong>Nepalgunj <span className="location-chevron">⌄</span></strong></span></button>}
+      {(!userEmail || appRole==="customer") && <button type="button" className="header-location" aria-label="Choose delivery location" onClick={()=>setLocationOpen(true)}><MapPin size={19}/><span><small>Delivering to</small><strong>{area || "Choose location"} <span className="location-chevron">⌄</span></strong></span></button>}
       {(!userEmail || appRole==="customer") && <div className="header-actions">
         <div className="header-account-wrap">
           <button className="header-account-trigger" aria-expanded={headerAccountOpen} onClick={()=>setHeaderAccountOpen(v=>!v)}><span className="account-person">♙</span><span>Account</span><span className="account-chevron">⌄</span></button>
@@ -1035,6 +1043,7 @@ export default function App() {
         <button type="button" className="header-cart" onClick={()=>setCheckoutOpen(true)}><ShoppingCart size={19}/><span>Cart</span><b>{count}</b></button>
       </div>}
     </header>
+    {locationOpen && <LocationPicker userId={userId} onClose={()=>setLocationOpen(false)} onSelect={address=>{setSelectedDeliveryAddress(address);setRecipientName(address.recipient_name);setDeliveryPhone(address.phone);setAddressLine(address.address_line);setArea(address.area);setLandmark(address.landmark || "");setCheckoutMessage("Delivery address selected.");}}/>}
 
     <main>
       {(!userEmail || appRole==="customer") && <><section className="hero">
@@ -1070,7 +1079,7 @@ export default function App() {
         <div className="eyebrow">YOUR BASKET</div><h2>Review your order</h2>
         {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal</span><b>{money(total)}</b></div>
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
-            <h3>Delivery details</h3><input required value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>setDeliveryPhone(e.target.value)} placeholder="Phone number"/><input required value={addressLine} onChange={e=>setAddressLine(e.target.value)} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>setArea(e.target.value)} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>setLandmark(e.target.value)} placeholder="Landmark (optional)"/></div>
+            <h3>Delivery details</h3><button type="button" className="location-checkout-trigger" onClick={()=>setLocationOpen(true)}><MapPin size={17}/><span><b>{selectedDeliveryAddress?.label || "Choose delivery address"}</b><small>{addressLine ? `${addressLine}, ${area}` : "Use GPS or select a saved address"}</small></span><span>Change</span></button><input required value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>setDeliveryPhone(e.target.value)} placeholder="Phone number"/><input required value={addressLine} onChange={e=>setAddressLine(e.target.value)} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>setArea(e.target.value)} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>setLandmark(e.target.value)} placeholder="Landmark (optional)"/></div>
             <label className="field-label">Delivery option</label><select value={deliveryMode} onChange={e=>setDeliveryMode(e.target.value)}><option value="platform_rider">Click2Have rider (availability to be confirmed)</option><option value="shop_delivery">Shopkeeper delivery</option><option value="customer_pickup">Pick up from shop</option></select>
             <label className="field-label">Payment method</label><select value={checkoutPaymentMethod} onChange={e=>setCheckoutPaymentMethod(e.target.value as "cash_on_delivery"|"wallet")}><option value="cash_on_delivery">Cash on delivery</option><option value="wallet">Click2Have Money Wallet · Balance {money(walletBalance)}</option></select>
             <p className="shop-status">This order goes to one local shop. For shop delivery paid by cash on delivery, the seller confirms the delivery fee when accepting your order. Wallet orders currently have no additional delivery fee.</p><button className="auth-submit" disabled={placingOrder}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
@@ -1159,7 +1168,7 @@ export default function App() {
         {appRole==="customer" && accountView==="home" && <div className="account-profile-banner"><button type="button" className="account-avatar" onClick={()=>setAccountView("profile")} aria-label="Edit profile">👤<span>✎</span></button><button type="button" className="account-profile-copy" onClick={()=>setAccountView("profile")}><b>My Account</b><strong>{profileFullName || "Welcome to Click2Have"}</strong><small>{userPhone || userEmail}</small><span>View and edit profile ↗</span></button><span className="account-verified">✓ Account</span></div>}
         {appRole==="customer" && accountView==="home" && <nav className="account-menu" aria-label="Account menu">{([{id:"orders",icon:"📦",title:"My Orders",sub:"Track and view your purchases"},{id:"addresses",icon:"📍",title:"Saved Addresses",sub:"Manage delivery locations"},{id:"wallet",icon:"👛",title:"My Wallet",sub:"Balance and transactions"},{id:"gifts",icon:"🎁",title:"E-Gift Cards",sub:"Gift cards and vouchers"},{id:"support",icon:"❔",title:"FAQs & Support",sub:"Help with orders and payments"},{id:"privacy",icon:"🔒",title:"Account Privacy",sub:"Manage account security"}] as const).map(item=><button type="button" className="account-menu-item" key={item.id} onClick={()=>setAccountView(item.id)}><span className={"account-menu-icon account-icon-"+item.id}>{item.icon}</span><span className="account-menu-text"><b>{item.title}</b><small>{item.sub}</small></span><span className="account-menu-arrow">›</span></button>)}<button type="button" className="account-menu-item" onClick={()=>void signOut()}><span className="account-menu-icon account-icon-logout">⇥</span><span className="account-menu-text"><b>Log Out</b><small>Sign out of your account</small></span><span className="account-menu-arrow">›</span></button></nav>}
         {appRole==="customer" && accountView!=="home" && <div className="account-subheading"><button type="button" className="outline-action" onClick={()=>setAccountView("home")}>← Back to account</button><h3>{({profile:"My Profile",orders:"My Orders",addresses:"Saved Addresses",wallet:"My Wallet",gifts:"E-Gift Cards",support:"FAQs & Support",privacy:"Account Privacy"} as const)[accountView]}</h3></div>}
-        {appRole==="customer" && accountView==="addresses" && <section className="account-placeholder"><span>📍</span><b>Saved Addresses</b><p>Your saved delivery locations will be available here. You can still enter a delivery address during checkout.</p></section>}
+        {appRole==="customer" && accountView==="addresses" && <section className="account-placeholder"><span>📍</span><b>Manage delivery addresses</b><p>Save Home, Work and other locations with GPS coordinates for faster checkout.</p><button type="button" className="auth-submit" onClick={()=>setLocationOpen(true)}>Manage saved addresses</button></section>}
         {appRole==="customer" && accountView==="gifts" && <section className="account-placeholder"><span>🎁</span><b>Gift cards are coming soon</b><p>We’re preparing Click2Have gift cards and vouchers.</p></section>}
         {appRole==="customer" && accountView==="support" && <section className="account-placeholder"><span>💬</span><b>How can we help?</b><p>For help with orders, payments or your account, contact the Click2Have support team.</p><a href="mailto:support@click2have.com.np">Email support</a></section>}
         {appRole==="customer" && accountView==="privacy" && <section className="account-placeholder"><span>🔒</span><b>Account security</b><p>Your account is protected by your sign-in method. Contact support if you need help with account access or privacy.</p></section>}
