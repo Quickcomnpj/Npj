@@ -78,6 +78,7 @@ export default function App() {
   const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
   const [selectedRiders,setSelectedRiders] = useState<Record<string,string>>({});
   const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
+  const [riderPayoutRows,setRiderPayoutRows] = useState<any[]>([]);
   const [riderMessage,setRiderMessage] = useState("");
 
   useEffect(() => {
@@ -136,14 +137,17 @@ export default function App() {
 
   async function refreshRiderAdminData() {
     if (!supabase || appRole !== "admin") return;
-    const [{data:profiles,error:profilesError},{data:orders,error:ordersError}] = await Promise.all([
+    const [{data:profiles,error:profilesError},{data:orders,error:ordersError},{data:payouts,error:payoutsError}] = await Promise.all([
       supabase.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}).limit(100),
-      supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100)
+      supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100),
+      supabase.from("delivery_assignments").select("id,rider_id,commission_amount,commission_paid_at,delivered_at,orders(order_number,total,status)").not("delivered_at","is",null).gt("commission_amount",0).order("delivered_at",{ascending:false}).limit(100)
     ]);
     if (profilesError) setAdminMessage("Rider roster: " + profilesError.message);
     else setRiderProfiles((profiles || []) as RiderProfile[]);
     if (ordersError) setAdminMessage("Delivery orders: " + ordersError.message);
     else setDeliveryAdminOrders((orders || []) as unknown as DeliveryAdminOrder[]);
+    if (payoutsError) setRiderMessage("Commission records: " + payoutsError.message);
+    else setRiderPayoutRows(payouts || []);
   }
 
   useEffect(() => {
@@ -167,16 +171,25 @@ export default function App() {
     const {data:existing,error:lookupError} = await supabase.from("delivery_assignments").select("id").eq("order_id",orderId).maybeSingle();
     if (lookupError) { setRiderMessage(lookupError.message); return; }
     const result = existing
-      ? await supabase.from("delivery_assignments").update({rider_id:riderId,picked_up_at:null,delivered_at:null}).eq("id",existing.id)
+      ? await supabase.from("delivery_assignments").update({rider_id:riderId,picked_up_at:null,delivered_at:null,commission_amount:30,commission_paid_at:null}).eq("id",existing.id)
       : await supabase.from("delivery_assignments").insert({order_id:orderId,rider_id:riderId,picked_up_at:null,delivered_at:null});
     if (result.error) { setRiderMessage(result.error.message); return; }
-    setRiderMessage("Rider assigned successfully.");
+    setRiderMessage("Rider assigned successfully. Commission is Rs. 30 per completed delivery.");
+    await refreshRiderAdminData();
+  }
+
+  async function markRiderCommissionPaid(assignmentId:string) {
+    if (!supabase || appRole !== "admin") return;
+    setRiderMessage("Recording rider payout…");
+    const {error} = await supabase.from("delivery_assignments").update({commission_paid_at:new Date().toISOString()}).eq("id",assignmentId).is("commission_paid_at",null);
+    if (error) { setRiderMessage(error.message); return; }
+    setRiderMessage("Rider commission marked as paid.");
     await refreshRiderAdminData();
   }
 
   async function refreshRiderAssignments() {
     if (!supabase || !userId || appRole !== "rider") return;
-    const {data,error} = await supabase.from("delivery_assignments").select("id,order_id,rider_id,picked_up_at,delivered_at,orders(id,order_number,status,delivery_mode,total,payment_status,created_at,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).order("picked_up_at",{ascending:true});
+    const {data,error} = await supabase.from("delivery_assignments").select("id,order_id,rider_id,picked_up_at,delivered_at,commission_amount,commission_paid_at,orders(id,order_number,status,delivery_mode,total,payment_status,created_at,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).order("picked_up_at",{ascending:true});
     if (error) { setRiderMessage(error.message); return; }
     setRiderAssignments(data || []);
   }
