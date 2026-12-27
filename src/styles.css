@@ -161,3 +161,29 @@
 .wallet-empty>span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#f4f2ec;font-size:22px}
 .wallet-empty b{font-size:12px;color:#3e493c}.wallet-empty p{margin:0;font-size:10px}
 @media(max-width:600px){.wallet-section{margin:0 14px 45px;padding:19px}.wallet-section-heading h2{font-size:23px}.wallet-balance-card{min-height:190px;padding:20px}.wallet-balance-value{font-size:30px}.wallet-add-card,.wallet-history-card{padding:17px}.wallet-amount-options{gap:6px}.wallet-amount-options button{padding:10px 3px;font-size:10px}.wallet-provider-options{gap:7px}.wallet-provider-options button{padding:9px 7px;gap:7px}.wallet-provider-logo{flex-basis:29px;width:29px;height:29px}.wallet-transaction{gap:8px}.wallet-transaction-info b{font-size:10px}.wallet-transaction-amount b{font-size:11px}}
+
+
+.profile-card {
+  margin: 18px 0 24px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+.profile-card .inventory-heading { margin-bottom: 14px; }
+.profile-card .seller-form { max-width: 620px; }
+.profile-card .seller-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.profile-card .seller-form input[readonly] {
+  background: #f5f7f6;
+  color: #68736d;
+  cursor: not-allowed;
+}
+@media (max-width: 600px) {
+  .profile-card { padding: 15px; }
+}
