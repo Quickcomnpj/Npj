@@ -12,6 +12,9 @@ type RiderProfile = { id: string; full_name: string | null; phone: string | null
 type RiderVerificationDocument = { id:string; rider_id:string; document_type:"owner_identity"|"driving_licence"|"vehicle_registration"; file_path:string; original_filename:string; mime_type:string; file_size:number; status:"pending"|"approved"|"rejected"; review_note:string|null; created_at:string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; delivery_assignments?: { id: string; rider_id: string | null; rider?: { full_name: string | null; phone: string | null } | null }[]; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
+const asRelationArray = <T,>(value: T | T[] | null | undefined): T[] =>
+  Array.isArray(value) ? value : value == null ? [] : [value];
+
 const demoProducts: Product[] = [
   {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
   {id:2,name:"Whole milk",price:90,unit:"1 litre",category:"Dairy",emoji:"🥛",shop:"City Dairy & More",shopId:null,shopDelivery:false},
@@ -286,7 +289,7 @@ export default function App() {
     if (locationsError) setAdminMessage("Live rider locations: " + locationsError.message);
     else setAdminLiveLocations(locations || []);
     if (ordersError) setAdminMessage("Delivery orders: " + ordersError.message);
-    else setDeliveryAdminOrders((orders || []) as unknown as DeliveryAdminOrder[]);
+    else setDeliveryAdminOrders((orders || []).map((order:any)=>({...order,delivery_assignments:asRelationArray(order.delivery_assignments)})) as unknown as DeliveryAdminOrder[]);
     if (payoutsError) setRiderMessage("Commission records: " + payoutsError.message);
     else setRiderPayoutRows(payouts || []);
   }
@@ -473,7 +476,7 @@ export default function App() {
   async function refreshOrders() {
     if (!supabase || !userId) return;
     const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,payment_status,total,created_at,shops(name,address,area,latitude,longitude),customer_addresses(address_line,area,latitude,longitude),order_items(product_name_snapshot,quantity),delivery_assignments(id,rider_id,rider:profiles!delivery_assignments_rider_id_fkey(full_name,phone))").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
-    if (!error) setCustomerOrders((data || []) as unknown as Order[]);
+    if (!error) setCustomerOrders((data || []).map((order:any)=>({...order,delivery_assignments:asRelationArray(order.delivery_assignments)})) as unknown as Order[]);
     if (shop?.id) {
       const {data:sellerData,error:sellerError} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,order_items(product_name_snapshot,quantity),customer_addresses(recipient_name,phone,address_line,area,landmark)").eq("shop_id",shop.id).order("created_at",{ascending:false}).limit(50);
       if (!sellerError) setSellerOrders((sellerData || []) as unknown as Order[]);
