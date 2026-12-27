@@ -164,8 +164,12 @@ export default function App() {
     const riderId = selectedRiders[orderId];
     if (!riderId) { setRiderMessage("Select a rider first."); return; }
     setRiderMessage("Assigning rider…");
-    const {error} = await supabase.from("delivery_assignments").upsert({order_id:orderId,rider_id:riderId,picked_up_at:null,delivered_at:null},{onConflict:"order_id"});
-    if (error) { setRiderMessage(error.message); return; }
+    const {data:existing,error:lookupError} = await supabase.from("delivery_assignments").select("id").eq("order_id",orderId).maybeSingle();
+    if (lookupError) { setRiderMessage(lookupError.message); return; }
+    const result = existing
+      ? await supabase.from("delivery_assignments").update({rider_id:riderId,picked_up_at:null,delivered_at:null}).eq("id",existing.id)
+      : await supabase.from("delivery_assignments").insert({order_id:orderId,rider_id:riderId,picked_up_at:null,delivered_at:null});
+    if (result.error) { setRiderMessage(result.error.message); return; }
     setRiderMessage("Rider assigned successfully.");
     await refreshRiderAdminData();
   }
