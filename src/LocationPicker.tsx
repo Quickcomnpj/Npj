@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { MapPin, LocateFixed, Plus, Trash2, Star, X, Check } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -70,7 +71,7 @@ export function LocationPicker({ userId, onSelect, onClose }: {
     onClose();
   }
 
-  async function saveAddress(event: React.FormEvent<HTMLFormElement>) {
+  async function saveAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.recipient_name.trim() || !draft.phone.trim() || !draft.address_line.trim() || !draft.area.trim()) {
       setMessage("Please complete the recipient, phone, street address and area."); return;
@@ -145,7 +146,7 @@ export function LocationPicker({ userId, onSelect, onClose }: {
         <div className="location-form-actions"><button type="button" className="outline-action" onClick={() => { setDraft(emptyAddress()); setEditingId(null); setMessage(""); }}>Clear</button><button type="submit" className="auth-submit" disabled={saving}>{saving ? "Saving…" : userId ? "Save & use this address" : "Use this address"}</button></div>
         {message && <p className="auth-message">{message}</p>}
       </form>
-      <p className="location-coverage-note">Delivery coverage is checked against Click2Have's active service areas. Final delivery availability is confirmed by the shop and delivery team.</p>
+      <p className="location-coverage-note">Nepalgunj service-area boundaries are not configured yet. Saving a pin does not guarantee delivery; shop and rider availability must still be confirmed.</p>
     </section>
   </div>;
 }
