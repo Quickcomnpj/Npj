@@ -120,15 +120,21 @@ export default function App() {
     let active = true;
     async function loadRole() {
       if (!supabase || !userId) { setAppRole("customer"); setAdminShops([]); return; }
-      const [{data,error},{data:roleRows, error:rolesError}] = await Promise.all([
+      const [{data,error},{data:roleRows, error:rolesError},{data:ownedShops,error:ownedShopsError}] = await Promise.all([
         supabase.from("profiles").select("role").eq("id",userId).maybeSingle(),
-        supabase.from("user_app_roles").select("role").eq("user_id",userId)
+        supabase.from("user_app_roles").select("role").eq("user_id",userId),
+        supabase.from("shops").select("id").eq("owner_id",userId).limit(1)
       ]);
       if (!active) return;
-      if (error || rolesError) { setAppRole("customer"); setAvailableRoles(["customer"]); setAdminMessage("Role lookup failed: " + (error?.message || rolesError?.message)); return; }
-      const roles = Array.from(new Set([data?.role || "customer", ...(roleRows || []).map((item:any)=>item.role)]));
+      if (error || rolesError || ownedShopsError) { setAppRole("customer"); setAvailableRoles(["customer"]); setAdminMessage("Role lookup failed: " + (error?.message || rolesError?.message || ownedShopsError?.message)); return; }
+      const baseRole = data?.role || "customer";
+      const roles = Array.from(new Set([baseRole, ...(roleRows || []).map((item:any)=>item.role)]));
+      // A shop owner is a Seller only when the account is not already a dedicated Admin or Rider.
+      if (!roles.includes("admin") && !roles.includes("rider") && baseRole === "customer" && (ownedShops || []).length > 0) {
+        roles.splice(0, roles.length, "seller");
+      }
+      const role = roles.includes("admin") ? "admin" : roles.includes("rider") ? "rider" : roles.includes("seller") ? "seller" : "customer";
       setAvailableRoles(roles);
-      const role = roles.includes("admin") ? "admin" : (data?.role || "customer");
       setAppRole(role);
       setAdminMessage("Available access: " + roles.join(", ") + ". Active: " + role + ".");
       if (role === "admin") {
@@ -267,11 +273,8 @@ export default function App() {
     return () => { active = false; };
   },[userId]);
 
-  useEffect(() => {
-    if (!shop?.id) return;
-    setAvailableRoles(current => current.includes("seller") ? current : [...current, "seller"]);
-    setAppRole(current => current === "customer" ? "seller" : current);
-  },[shop?.id]);
+  // Shop ownership is considered during role loading so Admin/Rider accounts
+  // that own legacy test shops do not gain Seller dashboard access.
 
   async function refreshOrders() {
     if (!supabase || !userId) return;
