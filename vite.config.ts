@@ -24,7 +24,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        navigateFallbackDenylist: [/^\\/\.well-known\\//],
+        navigateFallbackDenylist: [/^\/\.well-known\//],
         cleanupOutdatedCaches: true
       }
     })
