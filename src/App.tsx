@@ -11,7 +11,7 @@ type SellerVerificationDocument = { id: string; shop_id: string; owner_id: strin
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type RiderVerificationDocument = { id:string; rider_id:string; document_type:"owner_identity"|"driving_licence"|"vehicle_registration"; file_path:string; original_filename:string; mime_type:string; file_size:number; status:"pending"|"approved"|"rejected"; review_note:string|null; created_at:string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
-type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; delivery_assignments?: { id?: string; rider_id: string | null; rider?: { full_name: string | null; phone: string | null } | null }[]; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
+type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; delivery_assignments?: { id: string; rider_id: string | null; rider?: { full_name: string | null; phone: string | null } | null }[]; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
   {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
   {id:2,name:"Whole milk",price:90,unit:"1 litre",category:"Dairy",emoji:"🥛",shop:"City Dairy & More",shopId:null,shopDelivery:false},
@@ -290,10 +290,11 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || appRole !== "admin") return;
-    const channel = supabase.channel("admin-live-rider-locations")
+    const client = supabase;
+    const channel = client.channel("admin-live-rider-locations")
       .on("postgres_changes",{event:"*",schema:"public",table:"rider_live_locations"},()=>{void refreshRiderAdminData();})
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void client.removeChannel(channel); };
   },[appRole]);
   async function changeProfileRole(profileId:string,role:"customer"|"rider") {
     if (!supabase || appRole !== "admin") return;
@@ -476,6 +477,7 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || appRole !== "rider" || !userId) { setRiderGps(null); return; }
+    const client = supabase;
     const active = riderAssignments.filter(a=>!a.delivered_at && a.orders?.status!=="delivered" && ["ready_for_pickup","picked_up"].includes(a.orders?.status));
     if (!active.length) { setRiderGps(null); return; }
     if (!navigator.geolocation) { setRiderMessage("This device does not support GPS location."); return; }
@@ -483,7 +485,7 @@ export default function App() {
       const point = {latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy,updatedAt:new Date().toISOString()};
       setRiderGps(point);
       for (const assignment of active) {
-        const {error} = await supabase.from("rider_live_locations").upsert({
+        const {error} = await client.from("rider_live_locations").upsert({
           assignment_id:assignment.id,order_id:assignment.order_id,rider_id:userId,
           latitude:point.latitude,longitude:point.longitude,accuracy_m:point.accuracy,updated_at:point.updatedAt
         },{onConflict:"assignment_id"});
@@ -495,6 +497,7 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || appRole !== "customer") return;
+    const client = supabase;
     const activeAssignments = customerOrders.flatMap(order =>
       order.status==="ready_for_pickup" || order.status==="picked_up"
         ? (order.delivery_assignments || []).filter(a=>a.rider_id).map(a=>({id:a.id,orderId:order.id}))
@@ -503,17 +506,17 @@ export default function App() {
     if (!activeAssignments.length) return;
     let alive = true;
     const channels = activeAssignments.map(assignment => {
-      const channel = supabase.channel("rider-location-"+assignment.id)
+      const channel = client.channel("rider-location-"+assignment.id)
         .on("postgres_changes",{event:"*",schema:"public",table:"rider_live_locations",filter:"assignment_id=eq."+assignment.id},payload=>{
           if (!alive) return;
           const row:any = payload.new;
           if (row?.latitude!=null && row?.longitude!=null) setCustomerLiveLocations(current=>({...current,[assignment.id]:row}));
         }).subscribe();
-      void supabase.from("rider_live_locations").select("assignment_id,latitude,longitude,updated_at").eq("assignment_id",assignment.id).maybeSingle()
+      void client.from("rider_live_locations").select("assignment_id,latitude,longitude,updated_at").eq("assignment_id",assignment.id).maybeSingle()
         .then(({data})=>{if(alive && data)setCustomerLiveLocations(current=>({...current,[assignment.id]:data}));});
       return channel;
     });
-    return () => { alive=false; channels.forEach(channel=>{void supabase.removeChannel(channel);}); };
+    return () => { alive=false; channels.forEach(channel=>{void client.removeChannel(channel);}); };
   },[appRole,customerOrders]);
 
   async function submitAuth(e:FormEvent<HTMLFormElement>) {
