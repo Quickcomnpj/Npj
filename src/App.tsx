@@ -265,7 +265,7 @@ export default function App() {
     let active = true;
     async function loadProducts() {
       if (!supabase) { setLiveProducts(null); return; }
-      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,catalog_product_id,stock_quantity,catalog_products(image_url),shop_id,shops(name,accepts_shop_delivery,status,latitude,longitude,service_radius_km),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
+      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,catalog_product_id,stock_quantity,catalog_products(image_url),shop_id,shops(name,accepts_shop_delivery,status,latitude,longitude,service_radius_km),categories(name)").eq("is_available",true).eq("shops.status","approved").gt("stock_quantity",0).order("name");
       if (!active) return;
       if (error) { setCatalogMessage("Could not load live inventory. Please try again later."); return; }
       const mapped: Product[] = (data || []).map((p:any) => ({
@@ -1015,7 +1015,7 @@ export default function App() {
     }
     if (deliveryMode === "customer_pickup" || customerLat == null || customerLng == null) return null;
     if (quantities.some(({item})=>!item.catalogProductId)) return null;
-    const candidates=Array.from(new Map(catalogue.filter(p=>p.shopId && p.shopStatus==="approved").map(p=>[p.shopId,p])).values());
+    const candidates=Array.from(new Map(catalogue.filter(p=>p.shopId && p.shopStatus==="approved" && (deliveryMode!=="shop_delivery" || p.shopDelivery)).map(p=>[p.shopId,p])).values());
     const eligible=candidates.map(candidate=>{
       if(candidate.shopLatitude==null || candidate.shopLongitude==null) return null;
       const distance=distanceKm(customerLat,customerLng,candidate.shopLatitude,candidate.shopLongitude);
@@ -1030,7 +1030,6 @@ export default function App() {
     eligible.sort((a,b)=>a.distanceKm-b.distanceKm);
     return eligible[0] || null;
   },[cartItems,cart,catalogue,selectedDeliveryAddress,deliveryMode]);
-  const checkoutItems=fulfillmentSelection?.items.map(item=>item.product) || cartItems;
   const checkoutTotal=fulfillmentSelection ? fulfillmentSelection.items.reduce((sum,item)=>sum+item.product.price*item.quantity,0) : total;
   const freshPicks = catalogue.filter(p=>["Fruits","Vegetables"].includes(p.category)).slice(0,4);
   const dailyEssentials = catalogue.filter(p=>["Groceries","Dairy","Home Care"].includes(p.category)).slice(0,4);
@@ -1049,6 +1048,10 @@ export default function App() {
     if (delta > 0 && cartItems.length && cartShopId && product.shopId !== cartShopId) {
       if (!product.catalogProductId || cartItems.some(item=>!item.catalogProductId)) {
         setCheckoutMessage("To combine products from different shops, each item must be linked to the shared catalogue. Ask the shop to link its products first.");
+        return;
+      }
+      if (existingSameCatalog && existingSameCatalog.unit.trim().toLowerCase() !== product.unit.trim().toLowerCase()) {
+        setCheckoutMessage("These products have different units. Please add the matching unit from the same catalogue item.");
         return;
       }
       if (existingSameCatalog) {
