@@ -79,6 +79,7 @@ export default function App() {
   const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
   const [selectedRiders,setSelectedRiders] = useState<Record<string,string>>({});
   const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
+  const [riderDeliveryRequests,setRiderDeliveryRequests] = useState<any[]>([]);
   const [riderPayoutRows,setRiderPayoutRows] = useState<any[]>([]);
   const [riderMessage,setRiderMessage] = useState("");
 
@@ -169,18 +170,18 @@ export default function App() {
     setRiderMessage("Account role updated.");
   }
 
-  async function assignDeliveryRider(orderId:string) {
+  async function sendDeliveryRequests(orderId:string) {
     if (!supabase || appRole !== "admin") return;
-    const riderId = selectedRiders[orderId];
-    if (!riderId) { setRiderMessage("Select a rider first."); return; }
-    setRiderMessage("Assigning rider…");
+    const eligibleRiders = riderProfiles.filter(profile=>profile.role==="rider");
+    if (!eligibleRiders.length) { setRiderMessage("No rider accounts are available. Add a rider first."); return; }
+    setRiderMessage("Sending delivery request to available riders…");
     const {data:existing,error:lookupError} = await supabase.from("delivery_assignments").select("id").eq("order_id",orderId).maybeSingle();
     if (lookupError) { setRiderMessage(lookupError.message); return; }
-    const result = existing
-      ? await supabase.from("delivery_assignments").update({rider_id:riderId,picked_up_at:null,delivered_at:null,commission_amount:30,commission_paid_at:null}).eq("id",existing.id)
-      : await supabase.from("delivery_assignments").insert({order_id:orderId,rider_id:riderId,picked_up_at:null,delivered_at:null});
-    if (result.error) { setRiderMessage(result.error.message); return; }
-    setRiderMessage("Rider assigned successfully. Commission is Rs. 30 per completed delivery.");
+    if (existing) { setRiderMessage("This order already has an assigned rider."); return; }
+    const rows = eligibleRiders.map(rider=>({order_id:orderId,rider_id:rider.id,status:"pending"}));
+    const {error} = await supabase.from("delivery_requests").upsert(rows,{onConflict:"order_id,rider_id",ignoreDuplicates:true});
+    if (error) { setRiderMessage(error.message); return; }
+    setRiderMessage("Delivery request sent to " + eligibleRiders.length + " rider(s). The first rider to accept gets the order.");
     await refreshRiderAdminData();
   }
 
@@ -195,9 +196,25 @@ export default function App() {
 
   async function refreshRiderAssignments() {
     if (!supabase || !userId || appRole !== "rider") return;
-    const {data,error} = await supabase.from("delivery_assignments").select("id,order_id,rider_id,picked_up_at,delivered_at,commission_amount,commission_paid_at,orders(id,order_number,status,delivery_mode,total,payment_status,created_at,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).order("picked_up_at",{ascending:true});
+    const [{data,error},{data:requests, error:requestsError}] = await Promise.all([
+      supabase.from("delivery_assignments").select("id,order_id,rider_id,picked_up_at,delivered_at,commission_amount,commission_paid_at,orders(id,order_number,status,delivery_mode,total,payment_status,created_at,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).order("picked_up_at",{ascending:true}),
+      supabase.from("delivery_requests").select("id,order_id,status,created_at,orders(id,order_number,status,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark))").eq("rider_id",userId).eq("status","pending").order("created_at",{ascending:false})
+    ]);
     if (error) { setRiderMessage(error.message); return; }
+    if (requestsError) { setRiderMessage(requestsError.message); return; }
     setRiderAssignments(data || []);
+    setRiderDeliveryRequests(requests || []);
+  }
+
+  async function respondToDeliveryRequest(requestId:string,accept:boolean) {
+    if (!supabase || !userId || appRole!=="rider") return;
+    setRiderMessage(accept ? "Accepting delivery request…" : "Declining delivery request…");
+    const result = accept
+      ? await supabase.rpc("accept_delivery_request",{p_request_id:requestId})
+      : await supabase.from("delivery_requests").update({status:"declined",responded_at:new Date().toISOString()}).eq("id",requestId).eq("rider_id",userId).eq("status","pending");
+    if (result.error) { setRiderMessage(result.error.message); await refreshRiderAssignments(); return; }
+    setRiderMessage(accept ? "Delivery accepted! This order is now assigned to you." : "Delivery request declined.");
+    await refreshRiderAssignments();
   }
 
   useEffect(() => {
@@ -441,7 +458,7 @@ export default function App() {
         </div>
         <div className="orders-block rider-admin">
           <h3>Orders waiting for a Click2Have rider</h3>
-          {deliveryAdminOrders.length ? deliveryAdminOrders.map(order=>{const assignedId=order.delivery_assignments?.[0]?.rider_id || "";return <article className="order-card" key={order.id}><div><b>Order #{order.order_number} · {money(order.total)}</b><span>{order.shops?.name || "Local shop"} · {statusLabel(order.status)}</span><small>{order.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small><small>{assignedId ? "Rider assigned" : "Awaiting rider assignment"}</small></div><div className="seller-order-actions"><select value={selectedRiders[order.id] ?? assignedId} onChange={e=>setSelectedRiders(current=>({...current,[order.id]:e.target.value}))}><option value="">Select rider</option>{riderProfiles.filter(profile=>profile.role==="rider").map(profile=><option key={profile.id} value={profile.id}>{profile.full_name || profile.phone || "Rider account"}</option>)}</select><button onClick={()=>void assignDeliveryRider(order.id)}>Assign rider</button></div></article>}) : <p className="shop-status">No platform-rider orders are waiting at ready-for-pickup.</p>}
+          {deliveryAdminOrders.length ? deliveryAdminOrders.map(order=>{const assignedId=order.delivery_assignments?.[0]?.rider_id || "";return <article className="order-card" key={order.id}><div><b>Order #{order.order_number} · {money(order.total)}</b><span>{order.shops?.name || "Local shop"} · {statusLabel(order.status)}</span><small>{order.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small><small>{assignedId ? "Rider assigned" : "Waiting for rider acceptance"}</small></div><div className="seller-order-actions">{assignedId ? <span className="status-pill">Rider assigned</span> : <button onClick={()=>void sendDeliveryRequests(order.id)}>Send request to riders</button>}</div></article>}) : <p className="shop-status">No platform-rider orders are waiting at ready-for-pickup.</p>}
         </div>
         <div className="orders-block rider-admin">
           <h3>Rider commission & payouts</h3>
@@ -467,6 +484,8 @@ export default function App() {
           <div><b>{money(riderAssignments.filter(a=>(Boolean(a.delivered_at) || a.orders?.status==="delivered") && !a.commission_paid_at).reduce((sum,a)=>sum+Number(a.commission_amount || 0),0))}</b><span>Unpaid commission</span></div>
         </div>
         <p className="shop-status">Commission earned: {money(riderAssignments.filter(a=>Boolean(a.delivered_at) || a.orders?.status==="delivered").reduce((sum,a)=>sum+Number(a.commission_amount || 0),0))} · Paid out: {money(riderAssignments.filter(a=>a.commission_paid_at).reduce((sum,a)=>sum+Number(a.commission_amount || 0),0))}. Fixed rate: Rs. 30 per completed delivery.</p>
+        <div className="inventory-heading"><h3>Incoming delivery requests</h3><button className="outline-action" onClick={()=>void refreshRiderAssignments()}>Refresh</button></div>
+        {riderDeliveryRequests.length ? riderDeliveryRequests.map(request=>{const order=request.orders;return <article className="order-card seller-order" key={request.id}><div><b>Order #{order?.order_number} · {money(order?.total || 0)}</b><span>{order?.shops?.name || "Local shop"} · New request</span><small>{order?.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small></div><div className="seller-order-actions"><button onClick={()=>void respondToDeliveryRequest(request.id,false)}>Decline</button><button onClick={()=>void respondToDeliveryRequest(request.id,true)}>Accept delivery</button></div></article>}) : <p className="shop-status">No new delivery requests.</p>}
         <div className="inventory-heading"><h3>Active deliveries</h3><button className="outline-action" onClick={()=>void refreshRiderAssignments()}>Refresh</button></div>
         {riderAssignments.filter(a=>!a.delivered_at && a.orders?.status!=="delivered").length ? riderAssignments.filter(a=>!a.delivered_at && a.orders?.status!=="delivered").map(assignment=>{const order=assignment.orders;return <article className="order-card seller-order" key={assignment.id}><div><b>Order #{order?.order_number} · {money(order?.total || 0)}</b><span>{order?.shops?.name || "Local shop"} · {statusLabel(order?.status || "unknown")}</span><small>{order?.customer_addresses ? `Deliver to: ${order.customer_addresses.recipient_name}, ${order.customer_addresses.phone}, ${order.customer_addresses.address_line}, ${order.customer_addresses.area}${order.customer_addresses.landmark ? " · "+order.customer_addresses.landmark : ""}` : "Delivery address unavailable"}</small>{assignment.picked_up_at && <small>Picked up: {new Date(assignment.picked_up_at).toLocaleString()}</small>}</div><div className="seller-order-actions"><span className="status-pill">{statusLabel(order?.status || "unknown")}</span>{order?.status==="ready_for_pickup" && !assignment.picked_up_at && <button onClick={()=>void updateRiderDelivery(assignment,"pickup")}>Confirm pickup</button>}{order?.status==="picked_up" && !assignment.delivered_at && <button onClick={()=>void updateRiderDelivery(assignment,"deliver")}>Delivered & cash received</button>}</div></article>}) : <p className="shop-status">No active deliveries right now.</p>}
         <div className="orders-block"><h3>Delivery history</h3>
