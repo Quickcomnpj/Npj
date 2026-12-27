@@ -1045,7 +1045,7 @@ export default function App() {
 
   function add(product:Product,delta:number) {
     const existingSameCatalog=product.catalogProductId ? cartItems.find(item=>item.catalogProductId===product.catalogProductId) : undefined;
-    if (delta > 0 && cartItems.length && cartShopId && product.shopId !== cartShopId) {
+    if (delta > 0 && cartItems.length && new Set([...cartItems.map(item=>item.shopId),product.shopId]).size > 1) {
       if (!product.catalogProductId || cartItems.some(item=>!item.catalogProductId)) {
         setCheckoutMessage("To combine products from different shops, each item must be linked to the shared catalogue. Ask the shop to link its products first.");
         return;
