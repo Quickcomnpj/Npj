@@ -280,3 +280,6 @@ header{gap:22px}
 .shelf-grid article footer strong{font-size:12px}
 @media(max-width:900px){.delivery-promise{margin-left:18px;margin-right:18px}.shelf-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:600px){.delivery-promise{margin:0 14px 27px;padding:12px;gap:9px}.delivery-promise-icon{flex-basis:36px;width:36px;height:36px;font-size:19px}.delivery-promise b{font-size:11px}.delivery-promise span{font-size:9px}.delivery-promise .delivery-area{font-size:9px}.product-shelf{padding:0 14px;margin-bottom:34px}.shelf-heading h2{font-size:20px}.shelf-heading p{font-size:10px}.shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.shelf-grid article{padding:9px}.shelf-product{grid-template-rows:95px auto auto}.shelf-product img,.shelf-emoji{height:95px}.shelf-grid article footer strong{font-size:11px}}
+
+/* Keep the basket panel in view when opened from the header or cart bar. */
+.checkout-panel{scroll-margin-top:24px;margin-bottom:110px}
