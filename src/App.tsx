@@ -21,6 +21,7 @@ const demoProducts: Product[] = [
   {id:8,name:"Brown bread",price:75,unit:"400 g",category:"Bakery",emoji:"🍞",shop:"City Dairy & More",shopId:null,shopDelivery:false}
 ];
 const categories = ["All","Groceries","Vegetables","Fruits","Dairy","Snacks","Bakery","Home care","Personal Care","Beverages","Baby Care","Meat & Seafood","Spices & Masala","Stationery","Pet Supplies","Frozen Foods","Other"];
+const categoryEmojis: Record<string,string> = { "Groceries":"🌾","Vegetables":"🥬","Fruits":"🍎","Dairy":"🥛","Snacks":"🍿","Bakery":"🍞","Home care":"🧹","Personal Care":"🧴","Beverages":"🥤","Baby Care":"🍼","Meat & Seafood":"🍗","Spices & Masala":"🌶️","Stationery":"📚","Pet Supplies":"🐾","Frozen Foods":"🧊","Other":"🛍️" };
 const categoryUnits: Record<string,string[]> = {
   "Groceries":["1 kg","500 g","250 g","5 kg","10 kg","1 piece","1 pack","1 bag","1 packet","1 dozen"],
   "Vegetables":["1 kg","500 g","250 g","1 piece","1 bunch","1 dozen","1 crate"],
@@ -531,6 +532,8 @@ export default function App() {
       </section>
 
       <section className="trust"><div><Store/><span><b>Shop local</b><small>Real neighbourhood stores</small></span></div><div><Bike/><span><b>Flexible delivery</b><small>Our riders or shop delivery</small></span></div><div><Clock3/><span><b>Quick fulfilment</b><small>Direct from the seller</small></span></div></section>
+
+      <section className="quick-categories"><div className="quick-heading"><div><div className="eyebrow">FIND IT FAST</div><h2>Shop by category</h2></div><button onClick={()=>{setCategory("All");document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}>View all <ArrowRight size={15}/></button></div><div className="category-tiles">{categories.filter(c=>c!=="All" && c!=="Other").map(c=><button key={c} className={category===c?"active":""} onClick={()=>{setCategory(c);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><span>{categoryEmojis[c] || "🛍️"}</span><b>{c}</b></button>)}</div></section>
 
       <section id="products" className="catalog">
         <div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p>
