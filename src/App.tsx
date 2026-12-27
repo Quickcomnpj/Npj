@@ -5,7 +5,7 @@ import { supabase } from "./lib/supabase";
 import { LocationPicker } from "./LocationPicker";
 import type { DeliveryAddress } from "./LocationPicker";
 
-type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
+type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean; catalogProductId?: string | null; stockQuantity?: number; shopStatus?: string; shopLatitude?: number | null; shopLongitude?: number | null; shopRadiusKm?: number };
 type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; catalog_products?: { image_url: string | null } | null; categories?: { name: string } | null };
 type MasterProduct = { id: string; name: string; unit: string; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string; owner_full_name?: string | null; owner_phone?: string | null };
@@ -265,12 +265,12 @@ export default function App() {
     let active = true;
     async function loadProducts() {
       if (!supabase) { setLiveProducts(null); return; }
-      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,catalog_products(image_url),shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
+      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,catalog_product_id,stock_quantity,catalog_products(image_url),shop_id,shops(name,accepts_shop_delivery,status,latitude,longitude,service_radius_km),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
       if (!active) return;
       if (error) { setCatalogMessage("Could not load live inventory. Please try again later."); return; }
       const mapped: Product[] = (data || []).map((p:any) => ({
         id:p.id,name:p.name,price:Number(p.price),unit:p.unit || "piece",category:p.categories?.name || "Other",
-        emoji:"🛍️",imageUrl:p.image_url || p.catalog_products?.image_url || null,shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
+        emoji:"🛍️",imageUrl:p.image_url || p.catalog_products?.image_url || null,shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery),catalogProductId:p.catalog_product_id || null,stockQuantity:Number(p.stock_quantity || 0),shopStatus:p.shops?.status || "unknown",shopLatitude:p.shops?.latitude == null ? null : Number(p.shops.latitude),shopLongitude:p.shops?.longitude == null ? null : Number(p.shops.longitude),shopRadiusKm:Number(p.shops?.service_radius_km || 5)
       }));
       setLiveProducts(mapped);
       setCatalogMessage(mapped.length ? "Live stock from approved Nepalgunj shops · order directly from the seller" : "No approved shop inventory yet. Local shops can onboard and add products.");
@@ -992,6 +992,46 @@ export default function App() {
   const count = Object.values(cart).reduce((a,b) => a+b,0);
   const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
   const cartShopId = cartItems[0]?.shopId ?? null;
+  const fulfillmentSelection = useMemo(() => {
+    if (!cartItems.length || cartItems.some(item=>!item.shopId)) return null;
+    const quantities = cartItems.map(item=>({item,quantity:cart[String(item.id)] || 0}));
+    const oneShop = new Set(cartItems.map(item=>item.shopId)).size === 1;
+    const customerLat = selectedDeliveryAddress?.latitude;
+    const customerLng = selectedDeliveryAddress?.longitude;
+    const distanceKm = (lat1:number,lon1:number,lat2:number,lon2:number) => {
+      const rad=(v:number)=>v*Math.PI/180;
+      const dLat=rad(lat2-lat1),dLon=rad(lon2-lon1);
+      const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;
+      return 6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    };
+    if (oneShop) {
+      const shop=cartItems[0];
+      if (deliveryMode !== "customer_pickup") {
+        if (customerLat == null || customerLng == null || shop.shopLatitude == null || shop.shopLongitude == null) return null;
+        const distance=distanceKm(customerLat,customerLng,shop.shopLatitude,shop.shopLongitude);
+        if (distance > (shop.shopRadiusKm || 5)) return null;
+      }
+      return {shopId:shop.shopId,shopName:shop.shop,items:quantities.map(({item,quantity})=>({product:item,quantity})),distanceKm:null as number|null};
+    }
+    if (deliveryMode === "customer_pickup" || customerLat == null || customerLng == null) return null;
+    if (quantities.some(({item})=>!item.catalogProductId)) return null;
+    const candidates=Array.from(new Map(catalogue.filter(p=>p.shopId && p.shopStatus==="approved").map(p=>[p.shopId,p])).values());
+    const eligible=candidates.map(candidate=>{
+      if(candidate.shopLatitude==null || candidate.shopLongitude==null) return null;
+      const distance=distanceKm(customerLat,customerLng,candidate.shopLatitude,candidate.shopLongitude);
+      if(distance>(candidate.shopRadiusKm || 5)) return null;
+      const matched=quantities.map(({item,quantity})=>{
+        const variant=catalogue.find(p=>p.shopId===candidate.shopId && p.catalogProductId===item.catalogProductId && p.unit.trim().toLowerCase()===item.unit.trim().toLowerCase() && (p.stockQuantity || 0)>=quantity);
+        return variant ? {product:variant,quantity} : null;
+      });
+      if(matched.some(item=>!item)) return null;
+      return {shopId:candidate.shopId,shopName:candidate.shop,items:matched as {product:Product;quantity:number}[],distanceKm:distance};
+    }).filter((value):value is {shopId:string|null;shopName:string;items:{product:Product;quantity:number}[];distanceKm:number}=>Boolean(value));
+    eligible.sort((a,b)=>a.distanceKm-b.distanceKm);
+    return eligible[0] || null;
+  },[cartItems,cart,catalogue,selectedDeliveryAddress,deliveryMode]);
+  const checkoutItems=fulfillmentSelection?.items.map(item=>item.product) || cartItems;
+  const checkoutTotal=fulfillmentSelection ? fulfillmentSelection.items.reduce((sum,item)=>sum+item.product.price*item.quantity,0) : total;
   const freshPicks = catalogue.filter(p=>["Fruits","Vegetables"].includes(p.category)).slice(0,4);
   const dailyEssentials = catalogue.filter(p=>["Groceries","Dairy","Home Care"].includes(p.category)).slice(0,4);
   function renderProductShelf(title:string,subtitle:string,products:Product[]) {
@@ -1005,9 +1045,17 @@ export default function App() {
   }
 
   function add(product:Product,delta:number) {
+    const existingSameCatalog=product.catalogProductId ? cartItems.find(item=>item.catalogProductId===product.catalogProductId) : undefined;
     if (delta > 0 && cartItems.length && cartShopId && product.shopId !== cartShopId) {
-      setCheckoutMessage("Click2Have MVP accepts one shop per order. Please finish this cart before adding another shop's products.");
-      return;
+      if (!product.catalogProductId || cartItems.some(item=>!item.catalogProductId)) {
+        setCheckoutMessage("To combine products from different shops, each item must be linked to the shared catalogue. Ask the shop to link its products first.");
+        return;
+      }
+      if (existingSameCatalog) {
+        setCart(current=>({...current,[String(existingSameCatalog.id)]:Math.max(0,(current[String(existingSameCatalog.id)] || 0)+delta)}));
+        setCheckoutMessage("Added to your basket. Click2Have will look for one nearby shop with your complete basket in stock.");
+        return;
+      }
     }
     setCart(current => ({...current,[String(product.id)]:Math.max(0,(current[String(product.id)] || 0)+delta)}));
     setCheckoutMessage("");
@@ -1017,7 +1065,7 @@ export default function App() {
     e.preventDefault();
     if (!supabase || !userId) { setCheckoutMessage("Please sign in before placing an order."); return; }
     if (!cartItems.length || cartItems.some(p => !p.shopId)) { setCheckoutMessage("These are preview products. Checkout opens when a local shop publishes live inventory."); return; }
-    if (new Set(cartItems.map(p=>p.shopId)).size !== 1) { setCheckoutMessage("Please place separate orders for each shop."); return; }
+    if (!fulfillmentSelection) { setCheckoutMessage(deliveryMode==="customer_pickup" ? "Customer pickup currently requires all items to come from one shop." : "No single nearby shop is currently configured to fulfil your complete basket. Check that shops have saved GPS locations and linked matching catalogue products with enough stock."); return; }
     if (deliveryMode !== "customer_pickup") {
       const latitude = selectedDeliveryAddress?.latitude;
       const longitude = selectedDeliveryAddress?.longitude;
@@ -1025,7 +1073,7 @@ export default function App() {
     }
     setPlacingOrder(true); setCheckoutMessage("Checking stock and placing your order…");
     const {data,error} = await supabase.rpc("place_marketplace_order",{
-      p_items:cartItems.map(p=>({product_id:String(p.id),quantity:cart[String(p.id)]})),
+      p_items:fulfillmentSelection.items.map(item=>({product_id:String(item.product.id),quantity:item.quantity})),
       p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode,p_payment_method:checkoutPaymentMethod,
       p_latitude:deliveryMode === "customer_pickup" ? null : selectedDeliveryAddress?.latitude ?? null,
       p_longitude:deliveryMode === "customer_pickup" ? null : selectedDeliveryAddress?.longitude ?? null
@@ -1112,13 +1160,13 @@ export default function App() {
 
       {checkoutOpen && (!userEmail || appRole==="customer") && <section id="checkout-panel" className="checkout-panel">
         <div className="eyebrow">YOUR BASKET</div><h2>Review your order</h2>
-        {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal</span><b>{money(total)}</b></div>
+        {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>{fulfillmentSelection ? "Fulfilment shop: "+fulfillmentSelection.shopName : "Basket subtotal"}</span><b>{money(checkoutTotal)}</b></div>{new Set(cartItems.map(p=>p.shopId)).size>1 && <p className="shop-status">Looking for one shop with every item in stock. The nearest eligible shop will fulfil this order.</p>}
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
             <h3>Delivery details</h3><button type="button" className="location-checkout-trigger" onClick={()=>setLocationOpen(true)}><MapPin size={17}/><span><b>{selectedDeliveryAddress?.label || "Choose delivery address"}</b><small>{addressLine ? `${addressLine}, ${area}` : "Use GPS or select a saved address"}</small></span><span>Change</span></button><input required value={recipientName} onChange={e=>{setRecipientName(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>{setDeliveryPhone(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Phone number"/><input required value={addressLine} onChange={e=>{setAddressLine(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>{setArea(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>{setLandmark(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Landmark (optional)"/></div>
             {deliveryMode !== "customer_pickup" && <p role="status" aria-live="polite" className="shop-status service-area-check">{selectedDeliveryAddress?.latitude != null && selectedDeliveryAddress?.longitude != null ? "✓ GPS pin selected. Click2Have will check this address against the selected shop’s delivery radius when you place the order." : "Delivery requires a GPS pin. Choose your address to check whether this shop can deliver."}</p>}
             <label className="field-label">Delivery option</label><select value={deliveryMode} onChange={e=>setDeliveryMode(e.target.value)}><option value="platform_rider">Click2Have rider (availability to be confirmed)</option><option value="shop_delivery">Shopkeeper delivery</option><option value="customer_pickup">Pick up from shop</option></select>
             <label className="field-label">Payment method</label><select value={checkoutPaymentMethod} onChange={e=>setCheckoutPaymentMethod(e.target.value as "cash_on_delivery"|"wallet")}><option value="cash_on_delivery">Cash on delivery</option><option value="wallet">Click2Have Money Wallet · Balance {money(walletBalance)}</option></select>
-            <p className="shop-status">This order goes to one local shop. For shop delivery paid by cash on delivery, the seller confirms the delivery fee when accepting your order. Wallet orders currently have no additional delivery fee.</p><button className="auth-submit" disabled={placingOrder || (deliveryMode !== "customer_pickup" && (selectedDeliveryAddress?.latitude == null || selectedDeliveryAddress?.longitude == null))}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
+            <p className="shop-status">This order goes to one local shop. For shop delivery paid by cash on delivery, the seller confirms the delivery fee when accepting your order. Wallet orders currently have no additional delivery fee.</p><button className="auth-submit" disabled={placingOrder || (deliveryMode !== "customer_pickup" && (selectedDeliveryAddress?.latitude == null || selectedDeliveryAddress?.longitude == null))}>{placingOrder?"Placing order…":"Place order · "+money(checkoutTotal)}</button>
           </form>}
         </> : <p>Your cart is empty. Add products to get started.</p>}
         {checkoutMessage && <p className="auth-message">{checkoutMessage}</p>}
