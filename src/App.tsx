@@ -79,6 +79,8 @@ export default function App() {
   const [masterProductDescription,setMasterProductDescription] = useState("");
   const [masterCatalogSearch,setMasterCatalogSearch] = useState("");
   const [masterCatalogCategory,setMasterCatalogCategory] = useState("All");
+  const [editingMasterImageId,setEditingMasterImageId] = useState<string|null>(null);
+  const [masterImageDraft,setMasterImageDraft] = useState("");
   const [sellerCatalogSearch,setSellerCatalogSearch] = useState("");
   const [sellerProducts,setSellerProducts] = useState<SellerProduct[]>([]);
   const [editingProductId,setEditingProductId] = useState<string|null>(null);
@@ -412,6 +414,18 @@ export default function App() {
     await refreshMasterProducts();
   }
 
+  async function saveMasterImage(productId:string) {
+    if (!supabase || appRole !== "admin") return;
+    const imageUrl = masterImageDraft.trim();
+    if (imageUrl && !/^https?:\\/\\//i.test(imageUrl)) { setAdminMessage("Please enter a valid image URL starting with https://"); return; }
+    const {error} = await supabase.from("catalog_products").update({image_url:imageUrl || null}).eq("id",productId);
+    if (error) { setAdminMessage("Could not update catalogue image: " + error.message); return; }
+    setMasterProducts(current=>current.map(item=>item.id===productId?{...item,image_url:imageUrl || null}:item));
+    setEditingMasterImageId(null);
+    setMasterImageDraft("");
+    setAdminMessage("Catalogue image updated. New seller listings will use this image by default.");
+  }
+
   async function refreshSellerProducts() {
     if (!supabase || !shop?.id) return;
     const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
@@ -554,7 +568,7 @@ export default function App() {
           <div className="inventory-heading"><h3>Catalogue products ({masterProducts.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshMasterProducts()}>Refresh catalogue</button></div>
           <div className="seller-fields"><input type="search" value={masterCatalogSearch} onChange={e=>setMasterCatalogSearch(e.target.value)} placeholder="Search product names..." aria-label="Search master catalogue"/><select value={masterCatalogCategory} onChange={e=>setMasterCatalogCategory(e.target.value)}><option value="All">All categories</option>{Array.from(new Set(masterProducts.map(p=>p.categories?.name || "Other"))).sort().map(name=><option key={name} value={name}>{name}</option>)}</select></div>
           <p className="shop-status">Showing {masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).length} matching products.</p>
-          {masterProducts.length ? <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))",gap:"10px"}}>{masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).map(item=><article className="inventory-card" key={item.id}><div className="inventory-product" style={{alignItems:"center"}}>{item.image_url ? <img src={item.image_url} loading="lazy" alt={item.name} style={{width:72,height:72,objectFit:"cover",borderRadius:10,background:"#f5f6f7"}}/> : <span>🛍️</span>}<div><b>{item.name}</b><small>{item.categories?.name || "Other"} · {item.unit}</small></div></div></article>)}</div> : <p className="shop-status">No master products yet. Add the first product above.</p>}
+          {masterProducts.length ? <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))",gap:"10px"}}>{masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).map(item=><article className="inventory-card" key={item.id}><div className="inventory-product" style={{alignItems:"center"}}>{item.image_url ? <img src={item.image_url} loading="lazy" alt={item.name} style={{width:72,height:72,objectFit:"cover",borderRadius:10,background:"#f5f6f7"}}/> : <span>🛍️</span>}<div style={{flex:1,minWidth:0}}><b>{item.name}</b><small>{item.categories?.name || "Other"} · {item.unit}</small></div><button type="button" className="outline-action" onClick={()=>{setEditingMasterImageId(item.id);setMasterImageDraft(item.image_url || "");}}>Edit photo</button></div>{editingMasterImageId===item.id && <form className="inventory-edit" onSubmit={e=>{e.preventDefault();void saveMasterImage(item.id);}}><input type="url" value={masterImageDraft} onChange={e=>setMasterImageDraft(e.target.value)} placeholder="Paste generic product photo URL"/><div className="inventory-actions"><button className="auth-submit">Save photo</button><button type="button" className="outline-action" onClick={()=>setEditingMasterImageId(null)}>Cancel</button></div></form>}</article>)}</div> : <p className="shop-status">No master products yet. Add the first product above.</p>}
         </div>
         <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
         <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
