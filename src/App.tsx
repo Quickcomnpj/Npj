@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut, Heart } from "lucide-react";
+import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut, Heart, Eye, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
@@ -53,6 +53,8 @@ export default function App() {
   const [shopFilter,setShopFilter] = useState("all");
   const [wishlist,setWishlist] = useState<string[]>(() => { try { const saved = JSON.parse(window.localStorage.getItem("click2have:wishlist:v1") || "[]"); return Array.isArray(saved) ? saved.filter((id:any)=>typeof id === "string") : []; } catch { return []; } });
   const [showWishlist,setShowWishlist] = useState(false);
+  const [recentlyViewed,setRecentlyViewed] = useState<string[]>(() => { try { const saved = JSON.parse(window.localStorage.getItem("click2have:recently-viewed:v1") || "[]"); return Array.isArray(saved) ? saved.filter((id:any)=>typeof id === "string").slice(0,8) : []; } catch { return []; } });
+  const [selectedProduct,setSelectedProduct] = useState<Product|null>(null);
   const [cart,setCart] = useState<Record<string,number>>({});
   const [liveProducts,setLiveProducts] = useState<Product[] | null>(null);
   const [catalogMessage,setCatalogMessage] = useState("Demo catalogue · real inventory appears when approved shops add products");
@@ -128,6 +130,10 @@ export default function App() {
   useEffect(() => {
     window.localStorage.setItem("click2have:wishlist:v1",JSON.stringify(wishlist));
   },[wishlist]);
+
+  useEffect(() => {
+    window.localStorage.setItem("click2have:recently-viewed:v1",JSON.stringify(recentlyViewed));
+  },[recentlyViewed]);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event:Event) => {
@@ -548,10 +554,16 @@ export default function App() {
     const filtered = catalogue.filter(p => showWishlist ? wishlist.includes(String(p.id)) : (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.trim().toLowerCase()) && p.price <= maxPrice && (shopFilter === "all" || p.shop === shopFilter));
     return [...filtered].sort((a,b)=>sortBy === "price-low" ? a.price-b.price : sortBy === "price-high" ? b.price-a.price : sortBy === "name" ? a.name.localeCompare(b.name) : 0);
   },[catalogue,category,search,priceFilter,shopFilter,sortBy,showWishlist,wishlist]);
+  const recentlyViewedProducts = recentlyViewed.map(id=>catalogue.find(p=>String(p.id)===id)).filter((p): p is Product => Boolean(p));
   const cartItems = catalogue.filter(p => (cart[String(p.id)] || 0) > 0);
   const count = Object.values(cart).reduce((a,b) => a+b,0);
   const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
   const cartShopId = cartItems[0]?.shopId ?? null;
+
+  function openProduct(product:Product) {
+    setSelectedProduct(product);
+    setRecentlyViewed(current=>[String(product.id),...current.filter(id=>id!==String(product.id))].slice(0,8));
+  }
 
   function add(product:Product,delta:number) {
     if (delta > 0 && cartItems.length && cartShopId && product.shopId !== cartShopId) {
@@ -622,7 +634,8 @@ export default function App() {
           <span style={{fontSize:"13px",color:"#68727d"}}>{shown.length} product{shown.length===1?"":"s"} found</span>
         </div>}
         {showWishlist && <p className="shop-status">{shown.length} saved product{shown.length===1?"":"s"}</p>}
-        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual" style={{position:"relative"}}>{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small><button type="button" aria-label={wishlist.includes(String(p.id))?"Remove "+p.name+" from saved products":"Save "+p.name+" to favourites"} title={wishlist.includes(String(p.id))?"Remove from saved":"Save for later"} onClick={()=>setWishlist(current=>current.includes(String(p.id))?current.filter(id=>id!==String(p.id)):[...current,String(p.id)])} style={{position:"absolute",right:"10px",top:"10px",width:"38px",height:"38px",borderRadius:"50%",border:"1px solid #e5e7eb",background:"#fff",color:wishlist.includes(String(p.id))?"#e5484d":"#4b5563",display:"grid",placeItems:"center",cursor:"pointer",boxShadow:"0 2px 8px #00000018"}}><Heart size={19} fill={wishlist.includes(String(p.id))?"currentColor":"none"}/></button></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
+        {recentlyViewedProducts.length>0 && !showWishlist && <div style={{margin:"22px 0"}}><div className="inventory-heading"><h3>Recently viewed</h3><button type="button" className="outline-action" onClick={()=>setRecentlyViewed([])}>Clear history</button></div><div style={{display:"flex",gap:"12px",overflowX:"auto",padding:"6px 2px 14px"}}>{recentlyViewedProducts.map(p=><button key={p.id} type="button" onClick={()=>openProduct(p)} style={{minWidth:"145px",maxWidth:"165px",textAlign:"left",border:"1px solid #e5e7eb",borderRadius:"12px",padding:"10px",background:"#fff",cursor:"pointer"}}>{p.imageUrl?<img src={p.imageUrl} alt="" style={{width:"100%",height:"86px",objectFit:"cover",borderRadius:"8px"}}/>:<span style={{display:"block",fontSize:"30px"}}>{p.emoji}</span>}<b style={{display:"block",marginTop:"7px",fontSize:"13px"}}>{p.name}</b><small>{money(p.price)}</small></button>)}</div></div>}
+        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual" style={{position:"relative"}}>{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small><button type="button" aria-label={wishlist.includes(String(p.id))?"Remove "+p.name+" from saved products":"Save "+p.name+" to favourites"} title={wishlist.includes(String(p.id))?"Remove from saved":"Save for later"} onClick={()=>setWishlist(current=>current.includes(String(p.id))?current.filter(id=>id!==String(p.id)):[...current,String(p.id)])} style={{position:"absolute",right:"10px",top:"10px",width:"38px",height:"38px",borderRadius:"50%",border:"1px solid #e5e7eb",background:"#fff",color:wishlist.includes(String(p.id))?"#e5484d":"#4b5563",display:"grid",placeItems:"center",cursor:"pointer",boxShadow:"0 2px 8px #00000018"}}><Heart size={19} fill={wishlist.includes(String(p.id))?"currentColor":"none"}/></button></div><div className="info"><label>{p.shop}</label><h3><button type="button" onClick={()=>openProduct(p)} style={{border:0,padding:0,background:"none",font:"inherit",fontWeight:700,textAlign:"left",cursor:"pointer",color:"inherit"}}>{p.name}</button></h3><p>{p.unit}</p><button type="button" className="outline-action" onClick={()=>openProduct(p)} style={{marginBottom:"10px"}}><Eye size={14}/> Quick view</button><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
 
@@ -731,6 +744,7 @@ export default function App() {
     </main>
 
     <footer className="bottom"><a className="brand" href="/" aria-label="Click2Have home"><img src="/logo.svg" alt="Click2Have — Everything you need, just a click away" style={{width:"220px",height:"54px",objectFit:"contain",display:"block"}} /></a><span>Closer shops. Easier days.</span><small>© {new Date().getFullYear()} Click2Have · Nepalgunj</small></footer>
+    {selectedProduct && <div className="auth-backdrop" onClick={()=>setSelectedProduct(null)}><section className="auth-card" onClick={e=>e.stopPropagation()} style={{maxWidth:"520px",width:"min(520px,calc(100% - 28px))"}}><button className="auth-close" onClick={()=>setSelectedProduct(null)} aria-label="Close"><X size={18}/></button>{selectedProduct.imageUrl?<img src={selectedProduct.imageUrl} alt={selectedProduct.name} style={{width:"100%",height:"220px",objectFit:"cover",borderRadius:"12px"}}/>:<div style={{fontSize:"64px",textAlign:"center",padding:"30px"}}>{selectedProduct.emoji}</div>}<div className="eyebrow">{selectedProduct.category} · {selectedProduct.shop}</div><h2>{selectedProduct.name}</h2><p>{selectedProduct.unit}</p><h3>{money(selectedProduct.price)}</h3><button className="auth-submit" onClick={()=>{add(selectedProduct,1);setSelectedProduct(null);}}>Add to cart</button></section></div>}
     {authOpen && <div className="auth-backdrop" onClick={()=>setAuthOpen(false)}><section className="auth-card" onClick={e=>e.stopPropagation()}><button className="auth-close" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO CLICK2HAVE</div><h2>{authMode==="signup"?"Create your account":"Sign in"}</h2><p>Shop from local businesses around Nepalgunj.</p><form onSubmit={submitAuth}>{authMode==="signup" && <input required value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Full name"/>}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address"/><input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (at least 6 characters)"/><button type="submit" className="auth-submit"> {authMode==="signup"?"Create account":"Sign in"} </button></form>{authMessage && <p className="auth-message">{authMessage}</p>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthMessage("");}}>{authMode==="signup"?"Already registered? Sign in":"New to Click2Have? Create an account"}</button></section></div>}
     {count>0 && (!userEmail || appRole==="customer") && <div className="cartbar"><span>{count} items · {money(total)}</span><button onClick={()=>setCheckoutOpen(v=>!v)}> {checkoutOpen?"Hide checkout":"Review cart"} <ArrowRight size={16}/></button></div>}
   </div>;
