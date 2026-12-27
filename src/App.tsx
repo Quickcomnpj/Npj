@@ -270,7 +270,7 @@ export default function App() {
       supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100),
       supabase.from("delivery_assignments").select("id,rider_id,commission_amount,commission_paid_at,delivered_at,orders(order_number,total,status)").not("delivered_at","is",null).gt("commission_amount",0).order("delivered_at",{ascending:false}).limit(100),
       supabase.from("rider_verification_documents").select("id,rider_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").order("created_at",{ascending:false}).limit(300),
-      supabase.from("rider_live_locations").select("assignment_id,order_id,rider_id,latitude,longitude,accuracy_m,updated_at,orders(order_number,status,shops(name),customer_addresses(address_line,area))").order("updated_at",{ascending:false}).limit(100)
+      supabase.from("rider_live_locations").select("assignment_id,order_id,rider_id,latitude,longitude,accuracy_m,updated_at,orders(order_number,status,shops(name),customer_addresses(address_line,area))").in("orders.status",["ready_for_pickup","picked_up"]).order("updated_at",{ascending:false}).limit(100)
     ]);
     if (profilesError) setAdminMessage("Rider roster: " + profilesError.message);
     else setRiderProfiles((profiles || []) as RiderProfile[]);
@@ -293,6 +293,7 @@ export default function App() {
     const client = supabase;
     const channel = client.channel("admin-live-rider-locations")
       .on("postgres_changes",{event:"*",schema:"public",table:"rider_live_locations"},()=>{void refreshRiderAdminData();})
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"orders"},()=>{void refreshRiderAdminData();})
       .subscribe();
     return () => { void client.removeChannel(channel); };
   },[appRole]);
@@ -481,9 +482,12 @@ export default function App() {
     const active = riderAssignments.filter(a=>!a.delivered_at && a.orders?.status!=="delivered" && ["ready_for_pickup","picked_up"].includes(a.orders?.status));
     if (!active.length) { setRiderGps(null); return; }
     if (!navigator.geolocation) { setRiderMessage("This device does not support GPS location."); return; }
+    let lastSentAt = 0;
     const watchId = navigator.geolocation.watchPosition(async position => {
       const point = {latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy,updatedAt:new Date().toISOString()};
       setRiderGps(point);
+      if (Date.now() - lastSentAt < 10000) return;
+      lastSentAt = Date.now();
       for (const assignment of active) {
         const {error} = await client.from("rider_live_locations").upsert({
           assignment_id:assignment.id,order_id:assignment.order_id,rider_id:userId,
