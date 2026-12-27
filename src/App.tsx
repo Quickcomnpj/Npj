@@ -267,6 +267,12 @@ export default function App() {
     return () => { active = false; };
   },[userId]);
 
+  useEffect(() => {
+    if (!shop?.id) return;
+    setAvailableRoles(current => current.includes("seller") ? current : [...current, "seller"]);
+    setAppRole(current => current === "customer" ? "seller" : current);
+  },[shop?.id]);
+
   async function refreshOrders() {
     if (!supabase || !userId) return;
     const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,payment_status,total,created_at,shops(name),order_items(product_name_snapshot,quantity)").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
@@ -320,7 +326,7 @@ export default function App() {
     setShopMessage("Submitting shop for review…");
     const {data,error} = await supabase.from("shops").insert({owner_id:userId,name:shopName,phone:shopPhone,address:shopAddress,description:shopDescription,area:"Nepalgunj"}).select("id,name,status,phone,address,description,accepts_shop_delivery").single();
     if (error) { setShopMessage(error.message); return; }
-    setShop(data); setShopMessage("Application submitted. Your shop is pending admin approval.");
+    setShop(data); setAvailableRoles(current => current.includes("seller") ? current : [...current, "seller"]); setAppRole("seller"); setShopMessage("Application submitted. Your shop is pending admin approval.");
   }
 
   async function refreshSellerProducts() {
@@ -414,13 +420,13 @@ export default function App() {
     <header>
       <a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a>
       <div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
-      <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>
+      {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
       <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
-      <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>
+      {(!userEmail || appRole==="customer") && <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>}
     </header>
 
     <main>
-      <section className="hero">
+      {(!userEmail || appRole==="customer") && <><section className="hero">
         <div><div className="eyebrow">YOUR CITY. YOUR SHOPS.</div><h1>Good things<br/><em>are closer</em><br/>than you think.</h1><p>Discover everyday essentials from shops around Nepalgunj. Order in a few taps and get them delivered to your door.</p><a className="cta" href="#products">Start shopping <ArrowRight size={17}/></a><div className="proof"><Store/> Shop directly from local businesses <span>·</span><Bike/> Flexible delivery</div></div>
         <div className="hero-visual"><div className="orbit"></div><div className="bag">🛍️</div><aside className="float f1">🏪 &nbsp; Local shops</aside><aside className="float f2">🛵 &nbsp; On its way!</aside><aside className="float f3">🥑 &nbsp; Fresh picks</aside></div>
       </section>
@@ -434,7 +440,7 @@ export default function App() {
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
 
-      {checkoutOpen && <section className="checkout-panel">
+      {checkoutOpen && (!userEmail || appRole==="customer") && <section className="checkout-panel">
         <div className="eyebrow">YOUR BASKET</div><h2>Review your order</h2>
         {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal · delivery fee confirmed by seller</span><b>{money(total)}</b></div>
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
@@ -445,6 +451,8 @@ export default function App() {
         </> : <p>Your cart is empty. Add products to get started.</p>}
         {checkoutMessage && <p className="auth-message">{checkoutMessage}</p>}
       </section>}
+
+      </>}
 
       {userEmail && appRole === "admin" && <section className="admin-panel">
         <div className="admin-head"><div><div className="eyebrow">CLICK2HAVE OPERATIONS</div><h2>Admin dashboard</h2><p>Review local shop applications and manage shop access.</p></div><button className="outline-action" onClick={()=>void refreshAdminShops()} disabled={adminLoading}>{adminLoading?"Refreshing…":"Refresh shops"}</button></div>
@@ -490,17 +498,16 @@ export default function App() {
         {riderMessage && <p className="auth-message">{riderMessage}</p>}
       </section>}
 
-      <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{if(!userEmail){e.preventDefault();setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}}}>Become a seller <ArrowRight size={17}/></a></section>
+      {(!userEmail || appRole==="customer") && <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{e.preventDefault();if(!userEmail){setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}else{setAvailableRoles(current=>current.includes("seller")?current:[...current,"seller"]);setAppRole("seller");}}}>Become a seller <ArrowRight size={17}/></a></section>}
 
       {userEmail && <section className="account-panel">
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
         <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>
         {availableRoles.length > 1 && <div className="inventory-actions">{availableRoles.map(role=><button key={role} className={appRole===role?"auth-submit":"outline-action"} onClick={()=>setAppRole(role)}>{role==="admin"?"Admin dashboard":role==="rider"?"Rider dashboard":role==="seller"?"Seller dashboard":"Customer view"}</button>)}</div>}
-        {appRole !== "admin" && <p className="auth-message">{adminMessage || "Administrator access has not loaded."}</p>}
-        <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_status==="paid"?"Paid":"Cash on delivery · pending"}</small><div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"12px"}}>{customerOrderSteps.map((step,index)=><span key={step} style={{fontSize:"11px",padding:"5px 7px",borderRadius:"20px",background:!cancelled && stepIndex>=index?"#e5f5eb":"#f1f2f3",color:!cancelled && stepIndex>=index?"#176b3a":"#69717a",fontWeight:stepIndex===index?700:500}}>{index+1}. {statusLabel(step)}</span>)}</div>{cancelled && <small> This order was cancelled.</small>}</div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>}) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
+        {appRole==="customer" && <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_status==="paid"?"Paid":"Cash on delivery · pending"}</small><div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"12px"}}>{customerOrderSteps.map((step,index)=><span key={step} style={{fontSize:"11px",padding:"5px 7px",borderRadius:"20px",background:!cancelled && stepIndex>=index?"#e5f5eb":"#f1f2f3",color:!cancelled && stepIndex>=index?"#176b3a":"#69717a",fontWeight:stepIndex===index?700:500}}>{index+1}. {statusLabel(step)}</span>)}</div>{cancelled && <small> This order was cancelled.</small>}</div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>}) : <p className="shop-status">Your placed orders will appear here.</p>}</div>}
       </section>}
 
-      {userEmail && <section id="seller-dashboard" className="seller-dashboard">
+      {userEmail && appRole==="seller" && <section id="seller-dashboard" className="seller-dashboard">
         <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
         {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
           <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
@@ -512,11 +519,11 @@ export default function App() {
         {(shopMessage||productMessage||orderMessage) && <p className="auth-message">{shopMessage || productMessage || orderMessage}</p>}
       </section>}
 
-      <section className="how"><div className="eyebrow">SIMPLE AS 1, 2, 3</div><h2>Local shopping, made easy.</h2><div className="steps"><div><b>01</b><h3>Find what you need</h3><p>Browse products from nearby shops.</p></div><div><b>02</b><h3>Place your order</h3><p>Choose essentials and confirm delivery.</p></div><div><b>03</b><h3>Get it at your door</h3><p>Your shop or a Click2Have rider delivers.</p></div></div></section>
+      {(!userEmail || appRole==="customer") && <section className="how"><div className="eyebrow">SIMPLE AS 1, 2, 3</div><h2>Local shopping, made easy.</h2><div className="steps"><div><b>01</b><h3>Find what you need</h3><p>Browse products from nearby shops.</p></div><div><b>02</b><h3>Place your order</h3><p>Choose essentials and confirm delivery.</p></div><div><b>03</b><h3>Get it at your door</h3><p>Your shop or a Click2Have rider delivers.</p></div></div></section>}
     </main>
 
     <footer className="bottom"><a className="brand" href="#"><b>C<span>2</span>H</b><strong>Click2Have<small>Everything you need, just a click away</small></strong></a><span>Closer shops. Easier days.</span><small>© {new Date().getFullYear()} Click2Have · Nepalgunj</small></footer>
     {authOpen && <div className="auth-backdrop" onClick={()=>setAuthOpen(false)}><section className="auth-card" onClick={e=>e.stopPropagation()}><button className="auth-close" onClick={()=>setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO CLICK2HAVE</div><h2>{authMode==="signup"?"Create your account":"Sign in"}</h2><p>Shop from local businesses around Nepalgunj.</p><form onSubmit={submitAuth}>{authMode==="signup" && <input required value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Full name"/>}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address"/><input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (at least 6 characters)"/><button type="submit" className="auth-submit"> {authMode==="signup"?"Create account":"Sign in"} </button></form>{authMessage && <p className="auth-message">{authMessage}</p>}<button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthMessage("");}}>{authMode==="signup"?"Already registered? Sign in":"New to Click2Have? Create an account"}</button></section></div>}
-    {count>0 && <div className="cartbar"><span>{count} items · {money(total)}</span><button onClick={()=>setCheckoutOpen(v=>!v)}> {checkoutOpen?"Hide checkout":"Review cart"} <ArrowRight size={16}/></button></div>}
+    {count>0 && (!userEmail || appRole==="customer") && <div className="cartbar"><span>{count} items · {money(total)}</span><button onClick={()=>setCheckoutOpen(v=>!v)}> {checkoutOpen?"Hide checkout":"Review cart"} <ArrowRight size={16}/></button></div>}
   </div>;
 }
