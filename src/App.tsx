@@ -794,7 +794,7 @@ export default function App() {
     const {data,error}=await supabase.rpc("update_my_shop_delivery_settings",{p_latitude:latitude,p_longitude:longitude,p_service_radius_km:radius});
     if (error) { setShopLocationMessage(error.message); return; }
     const saved=Array.isArray(data)?data[0]:data;
-    if (saved) setShop(current=>current?{...current,latitude:saved.latitude,longitude:saved.longitude,service_radius_km:saved.service_radius_km}:current);
+    if (saved) setShop((current:any)=>current?{...current,latitude:saved.latitude,longitude:saved.longitude,service_radius_km:saved.service_radius_km}:current);
     setShopLocationMessage("Shop location saved. Delivery orders will be checked against this shop’s " + radius.toFixed(1) + " km radius.");
   }
 
