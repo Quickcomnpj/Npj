@@ -550,11 +550,11 @@ export default function App() {
       return;
     }
     if (callback!=="esewa" && callback!=="khalti") return;
-    const data = callback==="esewa" ? (params.get("data") || "").replace(/ /g,"+") : "";
+    const reference = callback==="esewa" ? params.get("reference") || "" : "";
     const pidx = callback==="khalti" ? params.get("pidx") || "" : "";
     setWalletMessage("Verifying your payment securely…");
     void supabase.functions.invoke("wallet-payments",{
-      body:{action:"verify",provider:callback,data,pidx}
+      body:{action:"verify",provider:callback,reference,pidx}
     }).then(async ({data:result,error}) => {
       if (error || result?.error) {
         setWalletMessage(result?.error || error?.message || "Payment verification is pending. Refresh your wallet shortly.");
