@@ -46,3 +46,50 @@
 
 /* Seller inventory management */
 .visual img{width:100%;height:100%;object-fit:cover}.seller-form select,.inventory-edit select{width:100%;border:1px solid #e5dfd5;border-radius:8px;padding:12px;font:inherit;font-size:12px;background:#fff}.inventory-block{margin-top:28px}.inventory-heading,.inventory-product,.inventory-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.inventory-heading h3{font:700 17px Manrope}.inventory-card{border-top:1px solid var(--line);padding:14px 0}.inventory-product>div:first-child{display:grid;gap:5px}.inventory-product span,.inventory-product small{font-size:11px;color:var(--muted)}.inventory-edit{display:grid;gap:10px}.inventory-edit input{width:100%;border:1px solid #e5dfd5;border-radius:8px;padding:12px;font:inherit;font-size:12px;background:#fff}.inventory-actions .auth-submit{font-size:11px}.danger-action{color:#a34235;border-color:#e7c9c2}.inventory-actions{justify-content:flex-start}.inventory-actions button{cursor:pointer}@media(max-width:600px){.inventory-product{align-items:flex-start;flex-direction:column}.inventory-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Blinkit-inspired quick-commerce customer storefront refresh — Click2Have identity retained */
+.quick-categories{max-width:1160px;margin:0 auto 72px;padding:0 25px}
+.quick-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:18px}
+.quick-heading h2{font:800 25px Manrope;letter-spacing:-.8px;margin:7px 0 0}
+.quick-heading>button{display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--orange);font-size:11px;font-weight:800}
+.category-tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px}
+.category-tiles button{min-width:0;min-height:116px;border:1px solid #eee9e1;border-radius:13px;background:#fff;padding:13px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;transition:transform .15s,border-color .15s,background .15s}
+.category-tiles button:hover,.category-tiles button.active{transform:translateY(-2px);border-color:#f4b19e;background:#fff7f3}
+.category-tiles button span{width:54px;height:54px;border-radius:50%;background:#f7f4ec;display:grid;place-items:center;font-size:29px}
+.category-tiles button b{font-size:10px;line-height:1.3;text-align:center;color:#343b32}
+.hero{max-width:1160px;min-height:340px;margin:24px auto 35px;padding:38px 46px;border-radius:20px;background:linear-gradient(110deg,#fff3e9 0%,#fff8f1 56%,#f0f5e9 100%);grid-template-columns:1.1fr .9fr;overflow:hidden}
+.hero h1{font-size:clamp(38px,4.5vw,56px);letter-spacing:-2.7px;margin:13px 0}
+.hero p{max-width:480px}
+.hero-visual{height:270px;max-width:400px;justify-self:center;background:#f4eadb}
+.hero .bag{font-size:118px}
+.trust{margin-bottom:55px}
+.catalog{padding-top:6px}
+.catalog nav{position:sticky;top:0;z-index:5;background:#fffdf9;padding:14px 0;border-bottom:1px solid var(--line)}
+.grid article{transition:transform .16s,box-shadow .16s}
+.grid article:hover{transform:translateY(-3px);box-shadow:0 12px 28px #332a1810}
+.visual{height:170px}
+.visual img{transition:transform .2s}
+.grid article:hover .visual img{transform:scale(1.04)}
+.info h3{min-height:32px;line-height:1.35}
+.add{min-width:64px}
+@media(max-width:900px){.category-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}.quick-categories{padding:0 18px}.hero{margin:18px;padding:30px}}
+@media(max-width:600px){
+  header{position:sticky;top:0;z-index:10;background:#fffdf9;box-shadow:0 3px 12px #1b26100b}
+  header .brand img{width:145px!important;height:42px!important}
+  header .search{display:flex;position:absolute;left:12px;right:12px;top:76px;height:42px;z-index:11;box-shadow:0 2px 9px #1b26100b}
+  header{margin-bottom:54px}
+  header .signin{display:none}
+  .hero{margin:14px 12px 28px;padding:25px 20px;min-height:0;border-radius:16px}
+  .hero h1{font-size:40px;letter-spacing:-2px;margin:10px 0}
+  .hero-visual{height:185px;width:100%;margin:0;background:#f4eadb}
+  .hero .bag{font-size:82px}
+  .quick-categories{padding:0 14px;margin-bottom:48px}
+  .quick-heading h2{font-size:22px}
+  .category-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+  .category-tiles button{min-height:100px;padding:9px 4px}
+  .category-tiles button span{width:48px;height:48px;font-size:25px}
+  .category-tiles button b{font-size:9px}
+  .trust{margin-bottom:42px}
+  .visual{height:125px}
+}
