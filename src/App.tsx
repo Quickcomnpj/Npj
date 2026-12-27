@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut } from "lucide-react";
+import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageCheck, LogOut, Heart } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
@@ -51,6 +51,8 @@ export default function App() {
   const [sortBy,setSortBy] = useState("recommended");
   const [priceFilter,setPriceFilter] = useState("all");
   const [shopFilter,setShopFilter] = useState("all");
+  const [wishlist,setWishlist] = useState<string[]>(() => { try { const saved = JSON.parse(window.localStorage.getItem("click2have:wishlist:v1") || "[]"); return Array.isArray(saved) ? saved.filter((id:any)=>typeof id === "string") : []; } catch { return []; } });
+  const [showWishlist,setShowWishlist] = useState(false);
   const [cart,setCart] = useState<Record<string,number>>({});
   const [liveProducts,setLiveProducts] = useState<Product[] | null>(null);
   const [catalogMessage,setCatalogMessage] = useState("Demo catalogue · real inventory appears when approved shops add products");
@@ -122,6 +124,10 @@ export default function App() {
   const [riderMessage,setRiderMessage] = useState("");
   const [installPrompt,setInstallPrompt] = useState<any>(null);
   const [isInstalled,setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    window.localStorage.setItem("click2have:wishlist:v1",JSON.stringify(wishlist));
+  },[wishlist]);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event:Event) => {
@@ -539,9 +545,9 @@ export default function App() {
   const shopOptions = useMemo(() => Array.from(new Set(catalogue.map(p=>p.shop))).sort((a,b)=>a.localeCompare(b)),[catalogue]);
   const shown = useMemo(() => {
     const maxPrice = priceFilter === "all" ? Infinity : Number(priceFilter);
-    const filtered = catalogue.filter(p => (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.trim().toLowerCase()) && p.price <= maxPrice && (shopFilter === "all" || p.shop === shopFilter));
+    const filtered = catalogue.filter(p => showWishlist ? wishlist.includes(String(p.id)) : (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.trim().toLowerCase()) && p.price <= maxPrice && (shopFilter === "all" || p.shop === shopFilter));
     return [...filtered].sort((a,b)=>sortBy === "price-low" ? a.price-b.price : sortBy === "price-high" ? b.price-a.price : sortBy === "name" ? a.name.localeCompare(b.name) : 0);
-  },[catalogue,category,search,priceFilter,shopFilter,sortBy]);
+  },[catalogue,category,search,priceFilter,shopFilter,sortBy,showWishlist,wishlist]);
   const cartItems = catalogue.filter(p => (cart[String(p.id)] || 0) > 0);
   const count = Object.values(cart).reduce((a,b) => a+b,0);
   const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
@@ -591,7 +597,7 @@ export default function App() {
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
       <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
       {installPrompt && !isInstalled && <button className="signin" onClick={()=>void installApp()}>Install app</button>}
-      {(!userEmail || appRole==="customer") && <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>}
+      {(!userEmail || appRole==="customer") && <><button className="signin" onClick={()=>{setShowWishlist(v=>!v);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><Heart size={16} fill={showWishlist?"currentColor":"none"}/> Saved ({wishlist.length})</button><button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button></>}
     </header>
 
     <main>
@@ -605,16 +611,18 @@ export default function App() {
       <section className="quick-categories"><div className="quick-heading"><div><div className="eyebrow">FIND IT FAST</div><h2>Shop by category</h2></div><button onClick={()=>{setCategory("All");document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}>View all <ArrowRight size={15}/></button></div><div className="category-tiles">{categories.filter(c=>c!=="All" && c!=="Other").map(c=><button key={c} className={category===c?"active":""} onClick={()=>{setCategory(c);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><span>{categoryEmojis[c] || "🛍️"}</span><b>{c}</b></button>)}</div></section>
 
       <section id="products" className="catalog">
-        <div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p>
-        <nav>{categories.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav>
-        <div className="catalog-filters" style={{display:"flex",flexWrap:"wrap",gap:"10px",alignItems:"center",margin:"16px 0"}}>
+        <div className="eyebrow">{showWishlist ? "YOUR FAVOURITES" : "A LITTLE BIT OF EVERYTHING"}</div><h2>{showWishlist ? "Your saved products" : "What do you need today?"}</h2><p>{showWishlist ? "Products you have saved for later on this device." : "Everyday essentials from shops around Nepalgunj."}</p><p className="catalog-status">{catalogMessage}</p>
+        {showWishlist && <button className="outline-action" onClick={()=>setShowWishlist(false)}>Back to all products</button>}
+        {!showWishlist && <nav>{categories.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav>}
+        {!showWishlist && <div className="catalog-filters" style={{display:"flex",flexWrap:"wrap",gap:"10px",alignItems:"center",margin:"16px 0"}}>
           <label style={{fontSize:"13px",fontWeight:600}}>Sort by <select value={sortBy} onChange={e=>setSortBy(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
           <label style={{fontSize:"13px",fontWeight:600}}>Price <select value={priceFilter} onChange={e=>setPriceFilter(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="all">Any price</option><option value="50">Under Rs. 50</option><option value="100">Under Rs. 100</option><option value="250">Under Rs. 250</option><option value="500">Under Rs. 500</option></select></label>
           <label style={{fontSize:"13px",fontWeight:600}}>Shop <select value={shopFilter} onChange={e=>setShopFilter(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="all">All shops</option>{shopOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
           <button className="outline-action" onClick={()=>{setSearch("");setCategory("All");setSortBy("recommended");setPriceFilter("all");setShopFilter("all");}}>Clear filters</button>
           <span style={{fontSize:"13px",color:"#68727d"}}>{shown.length} product{shown.length===1?"":"s"} found</span>
-        </div>
-        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual">{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
+        </div>}
+        {showWishlist && <p className="shop-status">{shown.length} saved product{shown.length===1?"":"s"}</p>}
+        <div className="grid">{shown.map(p=><article key={p.id}><div className="visual" style={{position:"relative"}}>{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small><button type="button" aria-label={wishlist.includes(String(p.id))?"Remove "+p.name+" from saved products":"Save "+p.name+" to favourites"} title={wishlist.includes(String(p.id))?"Remove from saved":"Save for later"} onClick={()=>setWishlist(current=>current.includes(String(p.id))?current.filter(id=>id!==String(p.id)):[...current,String(p.id)])} style={{position:"absolute",right:"10px",top:"10px",width:"38px",height:"38px",borderRadius:"50%",border:"1px solid #e5e7eb",background:"#fff",color:wishlist.includes(String(p.id))?"#e5484d":"#4b5563",display:"grid",placeItems:"center",cursor:"pointer",boxShadow:"0 2px 8px #00000018"}}><Heart size={19} fill={wishlist.includes(String(p.id))?"currentColor":"none"}/></button></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
 
