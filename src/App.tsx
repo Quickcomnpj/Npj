@@ -71,6 +71,7 @@ export default function App() {
   const [sellerOrders,setSellerOrders] = useState<Order[]>([]);
   const [orderMessage,setOrderMessage] = useState("");
   const [appRole,setAppRole] = useState("customer");
+  const [availableRoles,setAvailableRoles] = useState<string[]>(["customer"]);
   const [adminShops,setAdminShops] = useState<AdminShop[]>([]);
   const [adminMessage,setAdminMessage] = useState("");
   const [adminLoading,setAdminLoading] = useState(false);
@@ -118,12 +119,17 @@ export default function App() {
     let active = true;
     async function loadRole() {
       if (!supabase || !userId) { setAppRole("customer"); setAdminShops([]); return; }
-      const {data,error} = await supabase.from("profiles").select("role").eq("id",userId).maybeSingle();
+      const [{data,error},{data:roleRows, error:rolesError}] = await Promise.all([
+        supabase.from("profiles").select("role").eq("id",userId).maybeSingle(),
+        supabase.from("user_app_roles").select("role").eq("user_id",userId)
+      ]);
       if (!active) return;
-      if (error) { setAppRole("customer"); setAdminMessage("Role lookup failed: " + error.message); return; }
-      const role = data?.role || "customer";
+      if (error || rolesError) { setAppRole("customer"); setAvailableRoles(["customer"]); setAdminMessage("Role lookup failed: " + (error?.message || rolesError?.message)); return; }
+      const roles = Array.from(new Set([data?.role || "customer", ...(roleRows || []).map((item:any)=>item.role)]));
+      setAvailableRoles(roles);
+      const role = roles.includes("admin") ? "admin" : (data?.role || "customer");
       setAppRole(role);
-      setAdminMessage(data?.role ? "Signed-in role loaded: " + role : "No profile role was returned for this account.");
+      setAdminMessage("Available access: " + roles.join(", ") + ". Active: " + role + ".");
       if (role === "admin") {
         const {data:shops,error:shopsError} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
         if (!active) return;
@@ -269,9 +275,17 @@ export default function App() {
     if (authMode === "signin" && result.data.user) {
       setUserId(result.data.user.id);
       setUserEmail(result.data.user.email ?? email);
-      const {data:profile,error:profileError} = await supabase.from("profiles").select("role").eq("id",result.data.user.id).maybeSingle();
-      if (profileError) { setAppRole("customer"); setAdminMessage("Could not load administrator permissions: " + profileError.message); }
-      else { setAppRole(profile?.role ?? "customer"); setAdminMessage(""); }
+      const [{data:profile,error:profileError},{data:roleRows,error:rolesError}] = await Promise.all([
+        supabase.from("profiles").select("role").eq("id",result.data.user.id).maybeSingle(),
+        supabase.from("user_app_roles").select("role").eq("user_id",result.data.user.id)
+      ]);
+      if (profileError || rolesError) { setAppRole("customer"); setAvailableRoles(["customer"]); setAdminMessage("Could not load account permissions: " + (profileError?.message || rolesError?.message)); }
+      else {
+        const roles = Array.from(new Set([profile?.role || "customer", ...(roleRows || []).map((item:any)=>item.role)]));
+        setAvailableRoles(roles);
+        setAppRole(roles.includes("admin") ? "admin" : (profile?.role ?? "customer"));
+        setAdminMessage("Available access: " + roles.join(", "));
+      }
     }
     setAuthMessage("Signed in successfully.");
     setAuthOpen(false);
@@ -466,7 +480,9 @@ export default function App() {
 
       {userEmail && <section className="account-panel">
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
-        {appRole !== "admin" && <p className="auth-message">Account access: {appRole}. {adminMessage || "Administrator access has not loaded."}</p>}
+        <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>
+        {availableRoles.length > 1 && <div className="inventory-actions">{availableRoles.map(role=><button key={role} className={appRole===role?"auth-submit":"outline-action"} onClick={()=>setAppRole(role)}>{role==="admin"?"Admin dashboard":role==="rider"?"Rider dashboard":role==="seller"?"Seller dashboard":"Customer view"}</button>)}</div>}
+        {appRole !== "admin" && <p className="auth-message">{adminMessage || "Administrator access has not loaded."}</p>}
         <div className="orders-block"><h3>Your orders</h3>{customerOrders.length ? customerOrders.map(o=><article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small></div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
       </section>}
 
