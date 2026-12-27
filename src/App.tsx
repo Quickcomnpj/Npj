@@ -439,13 +439,11 @@ export default function App() {
     const order = assignment.orders;
     if (!order) return;
     setRiderMessage(action==="pickup"?"Confirming rider pickup…":order.payment_status==="paid"?"Recording delivery…":"Recording delivery and cash collection…");
-    const now = new Date().toISOString();
-    const orderUpdate = action==="pickup" ? {status:"picked_up"} : order.payment_status==="paid" ? {status:"delivered"} : {status:"delivered",payment_status:"paid"};
-    const {error:orderError} = await supabase.from("orders").update(orderUpdate).eq("id",order.id);
-    if (orderError) { setRiderMessage(orderError.message); return; }
-    const assignmentUpdate = action==="pickup" ? {picked_up_at:now} : {delivered_at:now};
-    const {error:assignmentError} = await supabase.from("delivery_assignments").update(assignmentUpdate).eq("id",assignment.id).eq("rider_id",userId);
-    if (assignmentError) { setRiderMessage("Order status saved, but delivery timestamp failed: " + assignmentError.message); return; }
+    const {error} = await supabase.rpc("rider_complete_delivery_step",{
+      p_assignment_id:assignment.id,
+      p_action:action
+    });
+    if (error) { setRiderMessage(error.message); return; }
     setRiderMessage(action==="pickup"?"Pickup confirmed. Deliver the order to the customer.":order.payment_status==="paid"?"Delivery confirmed. Online payment was already received.":"Delivery confirmed and COD payment recorded as paid.");
     await refreshRiderAssignments();
   }
