@@ -8,7 +8,7 @@ type SellerProduct = { id: string; name: string; price: number; unit: string; st
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
-type Order = { id: string; order_number: number; status: string; delivery_mode: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
+type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
   {id:1,name:"Fresh tomatoes",price:35,unit:"500 g",category:"Vegetables",emoji:"🍅",shop:"New Nepal Fresh Mart",shopId:null,shopDelivery:false},
   {id:2,name:"Whole milk",price:90,unit:"1 litre",category:"Dairy",emoji:"🥛",shop:"City Dairy & More",shopId:null,shopDelivery:false},
@@ -22,6 +22,7 @@ const demoProducts: Product[] = [
 const categories = ["All","Groceries","Vegetables","Fruits","Dairy","Snacks","Bakery","Home care","Other"];
 const money = (value: number) => `Rs. ${Number(value || 0).toLocaleString("en-IN")}`;
 const statusLabel = (value: string) => value.replaceAll("_"," ");
+const customerOrderSteps = ["placed","accepted","preparing","ready_for_pickup","picked_up","delivered"];
 
 export default function App() {
   const [category,setCategory] = useState("All");
@@ -268,7 +269,7 @@ export default function App() {
 
   async function refreshOrders() {
     if (!supabase || !userId) return;
-    const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,shops(name),order_items(product_name_snapshot,quantity)").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
+    const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,payment_status,total,created_at,shops(name),order_items(product_name_snapshot,quantity)").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
     if (!error) setCustomerOrders((data || []) as unknown as Order[]);
     if (shop?.id) {
       const {data:sellerData,error:sellerError} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,order_items(product_name_snapshot,quantity),customer_addresses(recipient_name,phone,address_line,area,landmark)").eq("shop_id",shop.id).order("created_at",{ascending:false}).limit(50);
@@ -501,7 +502,7 @@ export default function App() {
         <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>
         {availableRoles.length > 1 && <div className="inventory-actions">{availableRoles.map(role=><button key={role} className={appRole===role?"auth-submit":"outline-action"} onClick={()=>setAppRole(role)}>{role==="admin"?"Admin dashboard":role==="rider"?"Rider dashboard":role==="seller"?"Seller dashboard":"Customer view"}</button>)}</div>}
         {appRole !== "admin" && <p className="auth-message">{adminMessage || "Administrator access has not loaded."}</p>}
-        <div className="orders-block"><h3>Your orders</h3>{customerOrders.length ? customerOrders.map(o=><article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small></div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
+        <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_status==="paid"?"Paid":"Cash on delivery · pending"}</small><div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"12px"}}>{customerOrderSteps.map((step,index)=><span key={step} style={{fontSize:"11px",padding:"5px 7px",borderRadius:"20px",background:!cancelled && stepIndex>=index?"#e5f5eb":"#f1f2f3",color:!cancelled && stepIndex>=index?"#176b3a":"#69717a",fontWeight:stepIndex===index?700:500}}>{index+1}. {statusLabel(step)}</span>)}</div>{cancelled && <small> This order was cancelled.</small>}</div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>}) : <p className="shop-status">Your placed orders will appear here.</p>}</div>
       </section>}
 
       {userEmail && <section id="seller-dashboard" className="seller-dashboard">
