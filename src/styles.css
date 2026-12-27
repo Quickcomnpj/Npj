@@ -206,3 +206,17 @@
 .account-placeholder{display:grid;justify-items:center;gap:10px;max-width:680px;margin:18px auto 30px;padding:34px 22px;border:1px solid var(--line);border-radius:16px;background:#fff;text-align:center}
 .account-placeholder>span{display:grid;place-items:center;width:58px;height:58px;border-radius:17px;background:#fce5f0;font-size:28px}.account-placeholder b{font:800 17px Manrope}.account-placeholder p{max-width:440px;margin:0;color:var(--muted);font-size:13px;line-height:1.6}.account-placeholder a{color:var(--orange);font-weight:800}
 @media(max-width:600px){.account-profile-banner{gap:13px;margin:16px 0;padding:17px 14px}.account-avatar{flex-basis:65px;width:65px;height:65px;font-size:36px}.account-profile-copy b{font-size:19px}.account-profile-copy strong{font-size:15px}.account-profile-copy small{font-size:11px}.account-verified{display:none}.account-menu-item{min-height:78px;padding:11px 13px;gap:13px}.account-menu-icon{flex-basis:50px;width:50px;height:50px;border-radius:13px;font-size:23px}.account-menu-text b{font-size:15px}.account-menu-text small{font-size:11px}.account-subheading{align-items:flex-start;flex-direction:column}}
+
+
+.header-account-wrap{position:relative;display:inline-flex;flex:0 0 auto}
+.header-account-trigger{display:inline-flex;align-items:center;gap:9px}
+.header-account-trigger span{font-size:17px;line-height:1}
+.header-account-dropdown{position:absolute;z-index:80;right:0;top:calc(100% + 12px);width:260px;padding:8px;border:1px solid #e9e2ed;border-radius:15px;background:#fff;box-shadow:0 16px 42px #20133124}
+.header-account-dropdown:before{content:"";position:absolute;right:25px;top:-7px;width:12px;height:12px;transform:rotate(45deg);border-left:1px solid #e9e2ed;border-top:1px solid #e9e2ed;background:#fff}
+.header-dropdown-location{display:flex;align-items:center;gap:12px;padding:13px 12px;margin-bottom:5px;border-radius:10px;background:#f8f4fa;color:#573078}
+.header-dropdown-location span{display:grid;gap:3px;font-size:12px;color:#72677b}
+.header-dropdown-location strong{font-size:15px;color:#21142d}
+.header-account-dropdown>button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:10px 12px;border:0;border-radius:9px;background:#fff;color:#553078;text-align:left;cursor:pointer}
+.header-account-dropdown>button:hover{background:#faf4f8}
+.header-account-dropdown>button span{flex:1;color:#261a31;font-size:14px;font-weight:700}
+@media(max-width:600px){.header-account-dropdown{right:-8px;width:min(280px,calc(100vw - 28px))}}
