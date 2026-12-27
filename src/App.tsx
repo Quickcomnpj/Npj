@@ -507,7 +507,7 @@ export default function App() {
     e.preventDefault();
     if (!supabase || !userId) { setWalletMessage("Sign in to use your wallet."); return; }
     const amount = Number(walletAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) { setWalletMessage("Enter an amount between Rs. 1 and Rs. 1,00,000."); return; }
+    if (!Number.isFinite(amount) || amount < 10 || amount > 100000) { setWalletMessage("Enter an amount between Rs. 10 and Rs. 1,00,000."); return; }
     setWalletBusy(true);
     setWalletMessage("Starting secure payment…");
     const {data,error} = await supabase.functions.invoke("wallet-payments",{
@@ -1087,7 +1087,7 @@ export default function App() {
           <form className="seller-form" onSubmit={addWalletMoney}>
             <h3>Add money to wallet</h3>
             <div className="seller-fields">
-              <input required type="number" min="1" max="100000" step="0.01" value={walletAmount} onChange={e=>setWalletAmount(e.target.value)} placeholder="Amount in NPR"/>
+              <input required type="number" min="10" max="100000" step="0.01" value={walletAmount} onChange={e=>setWalletAmount(e.target.value)} placeholder="Amount in NPR"/>
               <select value={walletProvider} onChange={e=>setWalletProvider(e.target.value as "esewa"|"khalti")}><option value="esewa">eSewa</option><option value="khalti">Khalti</option></select>
             </div>
             <button className="auth-submit" disabled={walletBusy}>{walletBusy?"Please wait…":"Continue to "+(walletProvider==="esewa"?"eSewa":"Khalti")}</button>
