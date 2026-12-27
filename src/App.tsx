@@ -98,6 +98,7 @@ export default function App() {
   const [profileMessage,setProfileMessage] = useState("");
   const [profileSaving,setProfileSaving] = useState(false);
   const [accountView,setAccountView] = useState<"home"|"profile"|"orders"|"addresses"|"wallet"|"gifts"|"support"|"privacy">("home");
+  const [headerAccountOpen,setHeaderAccountOpen] = useState(false);
   const [shop,setShop] = useState<any>(null);
   const [shopName,setShopName] = useState("");
   const [shopPhone,setShopPhone] = useState("");
@@ -998,11 +999,20 @@ export default function App() {
     <div className="top">LOCAL SHOPS · QUICK DELIVERIES · NEPALGUNJ</div>
     <header>
       <a className="brand" href="/" aria-label="Click2Have home"><img src="/logo.svg" alt="Click2Have — Everything you need, just a click away" style={{width:"220px",height:"54px",objectFit:"contain",display:"block"}} /></a>
-      <div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
-      <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
-      {installPrompt && !isInstalled && <button className="signin" onClick={()=>void installApp()}>Install app</button>}
-      {(!userEmail || appRole==="customer") && <><button className="signin" onClick={()=>{setShowWishlist(v=>!v);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><Heart size={16} fill={showWishlist?"currentColor":"none"}/> Saved ({wishlist.length})</button><button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button></>}
+      <div className="header-account-wrap">
+        <button className="signin header-account-trigger" aria-expanded={headerAccountOpen} onClick={()=>setHeaderAccountOpen(v=>!v)}>Account <span>⌄</span></button>
+        {headerAccountOpen && <div className="header-account-dropdown">
+          <div className="header-dropdown-location"><MapPin size={18}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
+          {installPrompt && !isInstalled && <button type="button" onClick={()=>{setHeaderAccountOpen(false);void installApp();}}>＋ <span>Install app</span></button>}
+          {(!userEmail || appRole==="customer") && <>
+            <button type="button" onClick={()=>{setHeaderAccountOpen(false);setShowWishlist(true);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><Heart size={17}/> <span>Saved ({wishlist.length})</span></button>
+            <button type="button" onClick={()=>{setHeaderAccountOpen(false);setCheckoutOpen(true);}}><ShoppingCart size={17}/> <span>Cart ({count})</span></button>
+          </>}
+          {!userEmail && <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>↪ <span>Sign in / Create account</span></button>}
+          {userEmail && <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("home");document.getElementById("account")?.scrollIntoView({behavior:"smooth"});}}>◉ <span>My Account</span></button>}
+        </div>}
+      </div>
     </header>
 
     <main>
