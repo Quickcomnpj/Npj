@@ -96,3 +96,15 @@
 
 /* Private seller verification documents */
 .verification-upload,.verification-doc-list{margin:18px 0;padding:16px;border:1px solid #dfe5eb;border-radius:14px;background:#fbfcfd}.verification-upload h3{margin:0 0 6px}.verification-upload p{font-size:13px;color:#66717c}.verification-upload-row,.verification-doc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e8edf1}.verification-upload-row>div{display:grid;gap:4px}.verification-upload-row small,.verification-doc-row span{font-size:12px;color:#65717d;text-transform:capitalize}.verification-upload-row label{cursor:pointer}.verification-doc-list>b{display:block;margin-bottom:6px;text-transform:capitalize}
+
+.auth-method-switch{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:18px 0 8px;padding:4px;border-radius:10px;background:#f2f0e9}
+.auth-method-switch button{border:0;border-radius:7px;padding:10px;background:transparent;color:#596354;font-size:11px;font-weight:700}
+.auth-method-switch button.active{background:white;color:var(--green);box-shadow:0 2px 8px #1d2c1912}
+.auth-card form button:disabled,.phone-link-panel button:disabled{opacity:.65;cursor:wait}
+.phone-link-panel{max-width:560px;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:#fbfaf6}
+.phone-link-panel>b{font:700 14px Manrope}
+.phone-link-panel>p{font-size:11px;color:var(--muted);line-height:1.6}
+.phone-link-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.phone-link-panel input{min-width:0;width:100%;border:1px solid #e5dfd5;border-radius:8px;padding:11px;font:inherit;font-size:12px;background:white}
+.phone-link-panel .auth-message{grid-column:1/-1}
+@media(max-width:600px){.phone-link-panel form{grid-template-columns:1fr}.phone-link-panel button{justify-content:center}}
