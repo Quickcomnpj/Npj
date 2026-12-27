@@ -452,7 +452,7 @@ export default function App() {
       <div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
       <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
-      {installPrompt && !isInstalled && <button className="signin" onClick={()=>void installApp()}>Install app</button>
+      {installPrompt && !isInstalled && <button className="signin" onClick={()=>void installApp()}>Install app</button>}
       {(!userEmail || appRole==="customer") && <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>}
     </header>
 
