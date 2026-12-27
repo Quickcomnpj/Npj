@@ -77,7 +77,6 @@ export default function App() {
   const [adminLoading,setAdminLoading] = useState(false);
   const [riderProfiles,setRiderProfiles] = useState<RiderProfile[]>([]);
   const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
-  const [selectedRiders,setSelectedRiders] = useState<Record<string,string>>({});
   const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
   const [riderDeliveryRequests,setRiderDeliveryRequests] = useState<any[]>([]);
   const [riderPayoutRows,setRiderPayoutRows] = useState<any[]>([]);
