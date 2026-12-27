@@ -950,6 +950,12 @@ export default function App() {
   const count = Object.values(cart).reduce((a,b) => a+b,0);
   const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
   const cartShopId = cartItems[0]?.shopId ?? null;
+  const freshPicks = catalogue.filter(p=>["Fruits","Vegetables"].includes(p.category)).slice(0,4);
+  const dailyEssentials = catalogue.filter(p=>["Groceries","Dairy","Home Care"].includes(p.category)).slice(0,4);
+  function renderProductShelf(title:string,subtitle:string,products:Product[]) {
+    if (!products.length) return null;
+    return <section className="product-shelf"><div className="shelf-heading"><div><div className="eyebrow">CURATED FOR YOUR DAY</div><h2>{title}</h2><p>{subtitle}</p></div><button type="button" onClick={()=>{setCategory(products[0].category);setShowWishlist(false);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}>Explore <ArrowRight size={15}/></button></div><div className="shelf-grid">{products.map(p=><article key={p.id}><button type="button" className="shelf-product" onClick={()=>openProduct(p)}>{p.imageUrl?<img src={p.imageUrl} alt={p.name}/>:<span className="shelf-emoji">{p.emoji}</span>}<b>{p.name}</b><small>{p.unit}</small></button><footer><strong>{money(p.price)}</strong>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></article>)}</div></section>;
+  }
 
   function openProduct(product:Product) {
     setSelectedProduct(product);
@@ -1025,6 +1031,9 @@ export default function App() {
 
       <section className="quick-categories"><div className="quick-heading"><div><div className="eyebrow">FIND IT FAST</div><h2>Shop by category</h2></div><button onClick={()=>{setCategory("All");document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}>View all <ArrowRight size={15}/></button></div><div className="category-tiles">{categories.filter(c=>c!=="All" && c!=="Other").map(c=><button key={c} className={category===c?"active":""} onClick={()=>{setCategory(c);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><span>{categoryEmojis[c] || "🛍️"}</span><b>{c}</b></button>)}</div></section>
 
+      <section className="delivery-promise"><div className="delivery-promise-icon">🛵</div><div><b>Local shops, convenient delivery</b><span>Choose a Click2Have rider, shop delivery or pickup at checkout.</span></div><span className="delivery-area"><MapPin size={15}/> Nepalgunj</span></section>
+      {renderProductShelf("Fresh picks","Fruits and vegetables from local shops.",freshPicks)}
+      {renderProductShelf("Everyday essentials","The things you reach for every day.",dailyEssentials)}
       <section id="products" className="catalog">
         <div className="eyebrow">{showWishlist ? "YOUR FAVOURITES" : "A LITTLE BIT OF EVERYTHING"}</div><h2>{showWishlist ? "Your saved products" : "What do you need today?"}</h2><p>{showWishlist ? "Products you have saved for later on this device." : "Everyday essentials from shops around Nepalgunj."}</p><p className="catalog-status">{catalogMessage}</p>
         {showWishlist && <button className="outline-action" onClick={()=>setShowWishlist(false)}>Back to all products</button>}
