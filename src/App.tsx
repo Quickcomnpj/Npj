@@ -82,6 +82,33 @@ export default function App() {
   const [riderDeliveryRequests,setRiderDeliveryRequests] = useState<any[]>([]);
   const [riderPayoutRows,setRiderPayoutRows] = useState<any[]>([]);
   const [riderMessage,setRiderMessage] = useState("");
+  const [installPrompt,setInstallPrompt] = useState<any>(null);
+  const [isInstalled,setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event:Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as any);
+    };
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    if (window.matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone) setIsInstalled(true);
+    window.addEventListener("beforeinstallprompt",handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled",handleAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt",handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled",handleAppInstalled);
+    };
+  },[]);
+
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice?.outcome === "accepted") setInstallPrompt(null);
+  }
 
   useEffect(() => {
     if (!supabase) return;
@@ -425,6 +452,7 @@ export default function App() {
       <div className="location"><MapPin size={17}/><span>Delivering to<strong>Nepalgunj</strong></span></div>
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
       <button className="signin" onClick={()=>{setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>{userEmail ? "Account" : "Sign in"}</button>
+      {installPrompt && !isInstalled && <button className="signin" onClick={()=>void installApp()}>Install app</button>
       {(!userEmail || appRole==="customer") && <button className="cart" onClick={()=>setCheckoutOpen(v=>!v)}><ShoppingCart size={18}/> Cart <b>{count}</b></button>}
     </header>
 
