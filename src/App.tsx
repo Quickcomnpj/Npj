@@ -78,6 +78,7 @@ export default function App() {
   const [masterProductCategory,setMasterProductCategory] = useState("Groceries");
   const [masterProductImage,setMasterProductImage] = useState("");
   const [masterProductDescription,setMasterProductDescription] = useState("");
+  const [catalogImportMessage,setCatalogImportMessage] = useState("");
   const [masterCatalogSearch,setMasterCatalogSearch] = useState("");
   const [masterCatalogCategory,setMasterCatalogCategory] = useState("All");
   const [editingMasterImageId,setEditingMasterImageId] = useState<string|null>(null);
@@ -415,6 +416,66 @@ export default function App() {
     await refreshMasterProducts();
   }
 
+  async function importMasterCatalog(e:any) {
+    const file = e.target.files?.[0] as File | undefined;
+    if (!file || !supabase || appRole !== "admin") return;
+    setCatalogImportMessage("Reading catalogue CSV…");
+    try {
+      const raw = await file.text();
+      const rows:string[][] = [];
+      let row:string[] = [], cell = "", quoted = false;
+      for (let i=0;i<raw.length;i++) {
+        const ch = raw[i];
+        if (ch === '"' && quoted && raw[i+1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = !quoted;
+        else if (ch === "," && !quoted) { row.push(cell.trim()); cell = ""; }
+        else if ((ch === "\n" || ch === "\r") && !quoted) {
+          if (ch === "\r" && raw[i+1] === "\n") i++;
+          row.push(cell.trim()); cell = "";
+          if (row.some(value=>value)) rows.push(row);
+          row = [];
+        } else cell += ch;
+      }
+      if (cell.length || row.length) { row.push(cell.trim()); if (row.some(value=>value)) rows.push(row); }
+      if (rows.length < 2) { setCatalogImportMessage("CSV is empty. Add a header row and at least one product."); return; }
+      const headers = rows[0].map(value=>value.replace(/^\uFEFF/,"").toLowerCase());
+      const index = (name:string) => headers.indexOf(name);
+      const nameAt=index("name"), categoryAt=index("category"), unitAt=index("unit");
+      if (nameAt<0 || categoryAt<0 || unitAt<0) { setCatalogImportMessage("Required CSV columns: name, category, unit. Optional: image_url, description."); return; }
+      const imageAt=index("image_url"), descriptionAt=index("description");
+      const {data:categoryRows,error:categoryError} = await supabase.from("categories").select("id,name");
+      if (categoryError) { setCatalogImportMessage("Could not load categories: "+categoryError.message); return; }
+      const categoryMap = new Map((categoryRows || []).map((item:any)=>[String(item.name).toLowerCase(),item.id]));
+      const seen = new Set(masterProducts.map(item=>[item.name,item.unit,item.categories?.name || ""].join("|").toLowerCase()));
+      const pending:any[] = [];
+      let skipped = 0;
+      for (const values of rows.slice(1)) {
+        const name=(values[nameAt] || "").trim(), category=(values[categoryAt] || "").trim(), unit=(values[unitAt] || "").trim();
+        const categoryId=categoryMap.get(category.toLowerCase());
+        if (!name || !categoryId || !unit) { skipped++; continue; }
+        const key=[name,unit,category].join("|").toLowerCase();
+        if (seen.has(key)) { skipped++; continue; }
+        const imageUrl=imageAt>=0 ? (values[imageAt] || "").trim() : "";
+        if (imageUrl && !/^https?:\/\//i.test(imageUrl)) { skipped++; continue; }
+        seen.add(key);
+        pending.push({name,category_id:categoryId,unit,image_url:imageUrl || null,description:descriptionAt>=0 ? ((values[descriptionAt] || "").trim() || null) : null,active:true});
+      }
+      if (!pending.length) { setCatalogImportMessage("No new valid products found. Check category names and duplicate rows."); return; }
+      let inserted=0;
+      for (let i=0;i<pending.length;i+=100) {
+        const {error} = await supabase.from("catalog_products").insert(pending.slice(i,i+100));
+        if (error) { setCatalogImportMessage("Imported "+inserted+" products before an error: "+error.message); await refreshMasterProducts(); return; }
+        inserted += pending.slice(i,i+100).length;
+      }
+      await refreshMasterProducts();
+      setCatalogImportMessage("Import complete: "+inserted+" products added; "+skipped+" duplicate or invalid rows skipped.");
+    } catch (error:any) {
+      setCatalogImportMessage("CSV import failed: "+(error?.message || "Please check the file format."));
+    } finally {
+      e.target.value = "";
+    }
+  }
+
   async function saveMasterImage(productId:string) {
     if (!supabase || appRole !== "admin") return;
     const imageUrl = masterImageDraft.trim();
@@ -568,6 +629,7 @@ export default function App() {
             <textarea value={masterProductDescription} onChange={e=>setMasterProductDescription(e.target.value)} placeholder="Description (optional)"/>
             <button className="auth-submit">Add to master catalogue</button>
           </form>
+          <div className="seller-form"><h3>Bulk import products</h3><p className="shop-status">Upload a CSV with columns: name, category, unit, image_url, description. The first three are required. Existing matching products are skipped.</p><input type="file" accept=".csv,text/csv" onChange={e=>void importMasterCatalog(e)}/>{catalogImportMessage && <p className="auth-message">{catalogImportMessage}</p>}</div>
           <div className="inventory-heading"><h3>Catalogue products ({masterProducts.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshMasterProducts()}>Refresh catalogue</button></div>
           <div className="seller-fields"><input type="search" value={masterCatalogSearch} onChange={e=>setMasterCatalogSearch(e.target.value)} placeholder="Search product names..." aria-label="Search master catalogue"/><select value={masterCatalogCategory} onChange={e=>setMasterCatalogCategory(e.target.value)}><option value="All">All categories</option>{Array.from(new Set(masterProducts.map(p=>p.categories?.name || "Other"))).sort().map(name=><option key={name} value={name}>{name}</option>)}</select></div>
           <p className="shop-status">Showing {masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).length} matching products.</p>
