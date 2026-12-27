@@ -108,3 +108,56 @@
 .phone-link-panel input{min-width:0;width:100%;border:1px solid #e5dfd5;border-radius:8px;padding:11px;font:inherit;font-size:12px;background:white}
 .phone-link-panel .auth-message{grid-column:1/-1}
 @media(max-width:600px){.phone-link-panel form{grid-template-columns:1fr}.phone-link-panel button{justify-content:center}}
+
+
+/* Click2Have Money Wallet — visual-first customer wallet */
+.wallet-section{max-width:1070px;margin:0 auto 65px;padding:28px 32px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.wallet-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:20px}
+.wallet-section-heading h2{font:800 26px Manrope;letter-spacing:-.8px;margin:7px 0 4px}
+.wallet-section-heading p,.wallet-card-title p,.wallet-history-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.wallet-balance-card{position:relative;isolation:isolate;overflow:hidden;max-width:680px;min-height:205px;padding:24px 26px;border-radius:18px;background:linear-gradient(120deg,#1f392b,#315640 68%,#496d4d);color:white;box-shadow:0 14px 30px #1f392b24}
+.wallet-card-top,.wallet-card-bottom{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.wallet-card-top>span:first-child{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.12em}
+.wallet-card-top>span:first-child b{color:#c6d9bf}
+.wallet-symbol{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--orange);font:800 16px Manrope;letter-spacing:0}
+.wallet-card-chip{padding:5px 9px;border:1px solid #ffffff45;border-radius:20px;font-size:9px;letter-spacing:.1em}
+.wallet-balance-label{position:relative;z-index:1;margin-top:22px;color:#d3dfd2;font-size:11px}
+.wallet-balance-value{position:relative;z-index:1;margin-top:4px;font:800 34px Manrope;letter-spacing:-1px}
+.wallet-card-bottom{margin-top:19px;color:#d2ddcf;font-size:10px}
+.wallet-card-orbit{position:absolute;z-index:0;border:1px solid #ffffff12;border-radius:50%;pointer-events:none}
+.wallet-orbit-one{width:260px;height:260px;right:-75px;top:-105px}
+.wallet-orbit-two{width:190px;height:190px;right:-40px;top:-70px}
+.wallet-add-card,.wallet-history-card{max-width:680px;margin-top:18px;padding:22px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.wallet-card-title{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.wallet-add-icon,.wallet-history-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:#fff1eb;color:var(--orange);font-size:21px;font-weight:700}
+.wallet-card-title h3,.wallet-history-heading h3{margin:0 0 4px;font:800 16px Manrope}
+.wallet-amount-label{display:block;margin:16px 0 9px;color:#5d665b;font-size:11px;font-weight:800}
+.wallet-amount-options{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wallet-amount-options button{border:1px solid var(--line);border-radius:9px;background:#fff;padding:11px 6px;color:#3b443a;font-size:11px;font-weight:800}
+.wallet-amount-options button.selected{border-color:var(--orange);background:#fff5f0;color:var(--orange);box-shadow:0 0 0 1px #f45b3520}
+.wallet-custom-amount{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid #e5dfd5;border-radius:9px;background:#fff}
+.wallet-custom-amount>span{color:var(--muted);font-size:12px;font-weight:700}
+.wallet-custom-amount input{width:100%;min-width:0;border:0;outline:0;padding:12px 0;font:inherit;font-size:13px}
+.wallet-provider-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wallet-provider-options button{display:flex;align-items:center;gap:10px;min-width:0;border:1px solid var(--line);border-radius:11px;background:#fff;padding:11px;text-align:left}
+.wallet-provider-options button.selected{border-color:#f3a18b;background:#fff9f6;box-shadow:0 0 0 1px #f45b3518}
+.wallet-provider-logo{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;color:#fff;font:800 17px Manrope}
+.esewa-logo{background:#55a744}.khalti-logo{background:#5b3e9c}
+.wallet-provider-options button>span:nth-child(2){display:grid;gap:3px;flex:1}
+.wallet-provider-options button b{font-size:12px}.wallet-provider-options button small{font-size:10px;color:var(--muted)}
+.wallet-provider-options button i{font-style:normal;color:var(--orange);font-size:16px}
+.wallet-add-button{width:100%;margin-top:18px;border:0;border-radius:10px;background:var(--orange);padding:14px;color:white;font-size:12px;font-weight:800}
+.wallet-add-button:disabled{background:#c9c8c1;color:#fff;cursor:not-allowed}
+.wallet-coming-note{margin:9px 0 0;text-align:center;color:var(--muted);font-size:10px}
+.wallet-history-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.wallet-history-icon{background:#eef4eb;color:var(--green);font-size:19px}
+.wallet-transaction{display:flex;align-items:center;gap:11px;padding:14px 0;border-top:1px solid var(--line)}
+.wallet-transaction-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:50%;font-size:17px;font-weight:800}
+.wallet-transaction-icon.credit{background:#eaf5e8;color:#3f8a48}.wallet-transaction-icon.debit{background:#fff0eb;color:var(--orange)}
+.wallet-transaction-info{display:grid;gap:4px;min-width:0;flex:1}.wallet-transaction-info b{font-size:11px}.wallet-transaction-info small,.wallet-transaction-amount small{color:var(--muted);font-size:9px}
+.wallet-transaction-amount{display:grid;gap:4px;text-align:right;white-space:nowrap}.wallet-transaction-amount b{font-size:12px}
+.credit-text{color:#39834a}.debit-text{color:#c25b43}
+.wallet-empty{display:grid;justify-items:center;gap:7px;padding:26px 10px;color:var(--muted);text-align:center}
+.wallet-empty>span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#f4f2ec;font-size:22px}
+.wallet-empty b{font-size:12px;color:#3e493c}.wallet-empty p{margin:0;font-size:10px}
+@media(max-width:600px){.wallet-section{margin:0 14px 45px;padding:19px}.wallet-section-heading h2{font-size:23px}.wallet-balance-card{min-height:190px;padding:20px}.wallet-balance-value{font-size:30px}.wallet-add-card,.wallet-history-card{padding:17px}.wallet-amount-options{gap:6px}.wallet-amount-options button{padding:10px 3px;font-size:10px}.wallet-provider-options{gap:7px}.wallet-provider-options button{padding:9px 7px;gap:7px}.wallet-provider-logo{flex-basis:29px;width:29px;height:29px}.wallet-transaction{gap:8px}.wallet-transaction-info b{font-size:10px}.wallet-transaction-amount b{font-size:11px}}
