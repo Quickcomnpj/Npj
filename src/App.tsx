@@ -9,6 +9,7 @@ type MasterProduct = { id: string; name: string; unit: string; image_url: string
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string; owner_full_name?: string | null; owner_phone?: string | null };
 type SellerVerificationDocument = { id: string; shop_id: string; owner_id: string; document_type: "owner_identity" | "business_registration" | "pan_vat"; file_path: string; original_filename: string; mime_type: string; file_size: number; status: "pending" | "approved" | "rejected"; review_note: string | null; created_at: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
+type RiderVerificationDocument = { id:string; rider_id:string; document_type:"owner_identity"|"driving_licence"|"vehicle_registration"; file_path:string; original_filename:string; mime_type:string; file_size:number; status:"pending"|"approved"|"rejected"; review_note:string|null; created_at:string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const demoProducts: Product[] = [
@@ -126,6 +127,9 @@ export default function App() {
   const [adminMessage,setAdminMessage] = useState("");
   const [adminLoading,setAdminLoading] = useState(false);
   const [riderProfiles,setRiderProfiles] = useState<RiderProfile[]>([]);
+  const [riderVerificationDocs,setRiderVerificationDocs] = useState<RiderVerificationDocument[]>([]);
+  const [myRiderVerificationDocs,setMyRiderVerificationDocs] = useState<RiderVerificationDocument[]>([]);
+  const [riderVerificationMessage,setRiderVerificationMessage] = useState("");
   const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
   const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
   const [riderDeliveryRequests,setRiderDeliveryRequests] = useState<any[]>([]);
@@ -234,13 +238,16 @@ export default function App() {
 
   async function refreshRiderAdminData() {
     if (!supabase || appRole !== "admin") return;
-    const [{data:profiles,error:profilesError},{data:orders,error:ordersError},{data:payouts,error:payoutsError}] = await Promise.all([
+    const [{data:profiles,error:profilesError},{data:orders,error:ordersError},{data:payouts,error:payoutsError},{data:riderDocs,error:riderDocsError}] = await Promise.all([
       supabase.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}).limit(100),
       supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100),
-      supabase.from("delivery_assignments").select("id,rider_id,commission_amount,commission_paid_at,delivered_at,orders(order_number,total,status)").not("delivered_at","is",null).gt("commission_amount",0).order("delivered_at",{ascending:false}).limit(100)
+      supabase.from("delivery_assignments").select("id,rider_id,commission_amount,commission_paid_at,delivered_at,orders(order_number,total,status)").not("delivered_at","is",null).gt("commission_amount",0).order("delivered_at",{ascending:false}).limit(100),
+      supabase.from("rider_verification_documents").select("id,rider_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").order("created_at",{ascending:false}).limit(300)
     ]);
     if (profilesError) setAdminMessage("Rider roster: " + profilesError.message);
     else setRiderProfiles((profiles || []) as RiderProfile[]);
+    if (riderDocsError) setAdminMessage("Rider verification documents: " + riderDocsError.message);
+    else setRiderVerificationDocs((riderDocs || []) as RiderVerificationDocument[]);
     if (ordersError) setAdminMessage("Delivery orders: " + ordersError.message);
     else setDeliveryAdminOrders((orders || []) as unknown as DeliveryAdminOrder[]);
     if (payoutsError) setRiderMessage("Commission records: " + payoutsError.message);
@@ -261,8 +268,9 @@ export default function App() {
 
   async function sendDeliveryRequests(orderId:string) {
     if (!supabase || appRole !== "admin") return;
-    const eligibleRiders = riderProfiles.filter(profile=>profile.role==="rider");
-    if (!eligibleRiders.length) { setRiderMessage("No rider accounts are available. Add a rider first."); return; }
+    const requiredRiderDocs = ["owner_identity","driving_licence","vehicle_registration"];
+    const eligibleRiders = riderProfiles.filter(profile=>profile.role==="rider" && requiredRiderDocs.every(type=>riderVerificationDocs.some(doc=>doc.rider_id===profile.id && doc.document_type===type && doc.status==="approved")));
+    if (!eligibleRiders.length) { setRiderMessage("No fully verified riders are available. Riders must have all three documents approved first."); return; }
     setRiderMessage("Sending delivery request to available riders…");
     const {data:existing,error:lookupError} = await supabase.from("delivery_assignments").select("id").eq("order_id",orderId).maybeSingle();
     if (lookupError) { setRiderMessage(lookupError.message); return; }
@@ -281,6 +289,40 @@ export default function App() {
     if (error) { setRiderMessage(error.message); return; }
     setRiderMessage("Rider commission marked as paid.");
     await refreshRiderAdminData();
+  }
+
+  async function refreshMyRiderVerificationDocuments() {
+    if (!supabase || !userId || appRole!=="rider") return;
+    const {data,error}=await supabase.from("rider_verification_documents").select("id,rider_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").eq("rider_id",userId).order("created_at",{ascending:false});
+    if (error) { setRiderVerificationMessage(error.message); return; }
+    setMyRiderVerificationDocs((data || []) as RiderVerificationDocument[]);
+  }
+  async function uploadRiderDocument(documentType:RiderVerificationDocument["document_type"],file:File) {
+    if (!supabase || !userId || appRole!=="rider") return;
+    if (!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)) { setRiderVerificationMessage("Use a PDF, JPG, PNG or WEBP file."); return; }
+    if (file.size>10*1024*1024) { setRiderVerificationMessage("Each document must be 10 MB or smaller."); return; }
+    setUploadingDocument(documentType); setRiderVerificationMessage("Uploading document securely…");
+    const extension=file.name.split(".").pop()?.toLowerCase() || "file";
+    const path=`${userId}/${documentType}-${crypto.randomUUID()}.${extension}`;
+    const {error:uploadError}=await supabase.storage.from("rider-verification").upload(path,file,{contentType:file.type,upsert:false});
+    if (uploadError) { setRiderVerificationMessage(uploadError.message); setUploadingDocument(null); return; }
+    const existing=myRiderVerificationDocs.find(doc=>doc.document_type===documentType);
+    const payload={rider_id:userId,document_type:documentType,file_path:path,original_filename:file.name,mime_type:file.type,file_size:file.size,status:"pending",review_note:null,reviewed_by:null,reviewed_at:null};
+    const result=existing?.status==="rejected" ? await supabase.from("rider_verification_documents").update(payload).eq("id",existing.id) : await supabase.from("rider_verification_documents").insert(payload);
+    if (result.error) { await supabase.storage.from("rider-verification").remove([path]); setRiderVerificationMessage(result.error.message); setUploadingDocument(null); return; }
+    setRiderVerificationMessage("Document uploaded. It is waiting for admin review."); setUploadingDocument(null); await refreshMyRiderVerificationDocuments();
+  }
+  async function openRiderVerificationDocument(path:string) {
+    if (!supabase || appRole!=="admin") return;
+    const {data,error}=await supabase.storage.from("rider-verification").createSignedUrl(path,300);
+    if (error || !data?.signedUrl) { setAdminMessage(error?.message || "Could not open rider document."); return; }
+    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+  }
+  async function reviewRiderDocument(doc:RiderVerificationDocument,status:"approved"|"rejected") {
+    if (!supabase || appRole!=="admin") return;
+    const {error}=await supabase.from("rider_verification_documents").update({status,reviewed_by:userId,reviewed_at:new Date().toISOString(),review_note:status==="approved"?"Document verified by admin.":"Please upload a corrected document."}).eq("id",doc.id);
+    if (error) { setAdminMessage(error.message); return; }
+    setAdminMessage("Rider document marked "+status+"."); await refreshRiderAdminData();
   }
 
   async function refreshRiderAssignments() {
@@ -307,7 +349,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (appRole === "rider") void refreshRiderAssignments();
+    if (appRole === "rider") { void refreshRiderAssignments(); void refreshMyRiderVerificationDocuments(); }
   },[userId,appRole]);
 
   async function updateRiderDelivery(assignment:any,action:"pickup"|"deliver") {
@@ -758,8 +800,8 @@ export default function App() {
         
         <div className="orders-block rider-admin">
           <div className="inventory-heading"><h3>Rider accounts</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh riders & orders</button></div>
-          <p className="shop-status">Create an account using Sign up, then promote that account to Rider here. Only approved rider-role accounts can be assigned deliveries.</p>
-          {riderProfiles.length ? riderProfiles.map(profile=><article className="inventory-card" key={profile.id}><div className="inventory-product"><div><b>{profile.full_name || "Unnamed account"}</b><span>{profile.phone || "No phone saved"}</span><small>Role: {profile.role}</small></div><div className="inventory-actions">{profile.role!=="rider" && <button className="outline-action" onClick={()=>void changeProfileRole(profile.id,"rider")}>Make rider</button>}{profile.role==="rider" && <button className="outline-action danger-action" onClick={()=>void changeProfileRole(profile.id,"customer")}>Remove rider role</button>}</div></div></article>) : <p className="shop-status">No accounts found.</p>}
+          <p className="shop-status">Create an account using Sign up, then promote that account to Rider here. Riders can receive delivery requests only after all three verification documents are approved.</p>
+          {riderProfiles.length ? riderProfiles.map(profile=><article className="inventory-card" key={profile.id}><div className="inventory-product"><div><b>{profile.full_name || "Unnamed account"}</b><span>{profile.phone || "No phone saved"}</span><small>Role: {profile.role}</small></div><div className="inventory-actions">{profile.role!=="rider" && <button className="outline-action" onClick={()=>void changeProfileRole(profile.id,"rider")}>Make rider</button>}{profile.role==="rider" && <button className="outline-action danger-action" onClick={()=>void changeProfileRole(profile.id,"customer")}>Remove rider role</button>}</div></div>{profile.role==="rider" && <div className="verification-doc-list"><b>Rider verification</b>{([{type:"owner_identity",label:"Government identity"},{type:"driving_licence",label:"Driving licence"},{type:"vehicle_registration",label:"Vehicle registration (bluebook)"}] as const).map(item=>{const doc=riderVerificationDocs.find(d=>d.rider_id===profile.id && d.document_type===item.type);return <div className="verification-doc-row" key={item.type}><span>{item.label} · {doc?.status || "not uploaded"}</span>{doc && <><button type="button" className="outline-action" onClick={()=>void openRiderVerificationDocument(doc.file_path)}>View securely</button>{doc.status!=="approved" && <button type="button" className="outline-action" onClick={()=>void reviewRiderDocument(doc,"approved")}>Verify</button>}{doc.status!=="rejected" && <button type="button" className="outline-action danger-action" onClick={()=>void reviewRiderDocument(doc,"rejected")}>Reject</button>}</>}</div>})}</div>}</article>) : <p className="shop-status">No accounts found.</p>}
         </div>
         <div className="orders-block rider-admin">
           <h3>Orders waiting for a Click2Have rider</h3>
@@ -778,6 +820,7 @@ export default function App() {
 
       {userEmail && appRole === "rider" && <section className="seller-dashboard">
         <div className="eyebrow">CLICK2HAVE RIDER</div><h2>Rider dashboard</h2><p>Track your assigned deliveries, completed jobs and cash collected.</p>
+        <div className="verification-upload"><h3>Rider verification documents</h3><p>Upload clear copies. Files are private and visible only to you and Click2Have administrators. PDF, JPG, PNG or WEBP · maximum 10 MB each.</p>{([{type:"owner_identity",label:"Government identity document"},{type:"driving_licence",label:"Driving licence"},{type:"vehicle_registration",label:"Vehicle registration certificate (bluebook)"}] as const).map(item=>{const doc=myRiderVerificationDocs.find(d=>d.document_type===item.type);return <div className="verification-upload-row" key={item.type}><div><b>{item.label}</b><small>{doc ? `${doc.original_filename} · ${doc.status}` : "Not uploaded yet"}</small>{doc?.review_note && <small>{doc.review_note}</small>}</div>{(!doc || doc.status==="rejected") && <label className="outline-action">{uploadingDocument===item.type?"Uploading…":"Upload / replace"}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={uploadingDocument!==null} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadRiderDocument(item.type,file);e.currentTarget.value="";}} style={{display:"none"}}/></label>}</div>})}{riderVerificationMessage && <p className="auth-message">{riderVerificationMessage}</p>}{!["owner_identity","driving_licence","vehicle_registration"].every(type=>myRiderVerificationDocs.some(doc=>doc.document_type===type && doc.status==="approved")) && <p className="shop-status">All three documents must be approved before you can accept delivery requests.</p>}</div>
         <div className="admin-stats">
           <div><b>{riderAssignments.filter(a=>Boolean(a.delivered_at) || a.orders?.status==="delivered").length}</b><span>Completed deliveries</span></div>
           <div><b>{money(riderAssignments.filter(a=>(Boolean(a.delivered_at) || a.orders?.status==="delivered") && a.orders?.payment_status==="paid").reduce((sum,a)=>sum+Number(a.orders?.total || 0),0))}</b><span>COD recorded as collected</span></div>
