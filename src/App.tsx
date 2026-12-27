@@ -4,7 +4,7 @@ import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageC
 import { supabase } from "./lib/supabase";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
-type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; categories?: { name: string } | null };
+type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; catalog_products?: { image_url: string | null } | null; categories?: { name: string } | null };
 type MasterProduct = { id: string; name: string; unit: string; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
@@ -163,12 +163,12 @@ export default function App() {
     let active = true;
     async function loadProducts() {
       if (!supabase) { setLiveProducts(null); return; }
-      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
+      const {data,error} = await supabase.from("products").select("id,name,price,unit,image_url,catalog_products(image_url),shop_id,shops(name,accepts_shop_delivery),categories(name)").eq("is_available",true).gt("stock_quantity",0).order("name");
       if (!active) return;
       if (error) { setCatalogMessage("Could not load live inventory. Please try again later."); return; }
       const mapped: Product[] = (data || []).map((p:any) => ({
         id:p.id,name:p.name,price:Number(p.price),unit:p.unit || "piece",category:p.categories?.name || "Other",
-        emoji:"🛍️",imageUrl:p.image_url,shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
+        emoji:"🛍️",imageUrl:p.image_url || p.catalog_products?.image_url || null,shop:p.shops?.name || "Local shop",shopId:p.shop_id,shopDelivery:Boolean(p.shops?.accepts_shop_delivery)
       }));
       setLiveProducts(mapped);
       setCatalogMessage(mapped.length ? "Live stock from approved Nepalgunj shops · order directly from the seller" : "No approved shop inventory yet. Local shops can onboard and add products.");
@@ -429,9 +429,9 @@ export default function App() {
 
   async function refreshSellerProducts() {
     if (!supabase || !shop?.id) return;
-    const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
+    const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,catalog_product_id,catalog_products(image_url),category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
     if (error) { setProductMessage(error.message); return; }
-    setSellerProducts((data || []) as unknown as SellerProduct[]);
+    setSellerProducts((data || []).map((product:any)=>({...product,image_url:product.image_url || product.catalog_products?.image_url || null})) as SellerProduct[]);
   }
 
   useEffect(() => { void refreshSellerProducts(); },[shop?.id]);
