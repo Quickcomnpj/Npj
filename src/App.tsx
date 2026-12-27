@@ -66,6 +66,13 @@ export default function App() {
   const [password,setPassword] = useState("");
   const [fullName,setFullName] = useState("");
   const [authMessage,setAuthMessage] = useState("");
+  const [authMethod,setAuthMethod] = useState<"email"|"phone">("email");
+  const [phoneNumber,setPhoneNumber] = useState("");
+  const [phoneOtp,setPhoneOtp] = useState("");
+  const [phoneOtpSent,setPhoneOtpSent] = useState(false);
+  const [phoneOtpPurpose,setPhoneOtpPurpose] = useState<"signin"|"link">("signin");
+  const [phoneBusy,setPhoneBusy] = useState(false);
+  const [userPhone,setUserPhone] = useState<string|null>(null);
   const [userEmail,setUserEmail] = useState<string|null>(null);
   const [userId,setUserId] = useState<string|null>(null);
   const [shop,setShop] = useState<any>(null);
@@ -174,12 +181,14 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({data}) => {
-      setUserEmail(data.session?.user.email ?? null);
+      setUserEmail(data.session?.user.email ?? data.session?.user.phone ?? null);
+      setUserPhone(data.session?.user.phone ?? null);
       setUserId(data.session?.user.id ?? null);
       setRecipientName(String(data.session?.user.user_metadata?.full_name ?? ""));
     });
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,session) => {
-      setUserEmail(session?.user.email ?? null);
+      setUserEmail(session?.user.email ?? session?.user.phone ?? null);
+      setUserPhone(session?.user.phone ?? null);
       setUserId(session?.user.id ?? null);
       if (session?.user.user_metadata?.full_name) setRecipientName(String(session.user.user_metadata.full_name));
     });
