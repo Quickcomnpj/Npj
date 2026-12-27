@@ -7,6 +7,7 @@ type Product = { id: string | number; name: string; price: number; unit: string;
 type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; catalog_products?: { image_url: string | null } | null; categories?: { name: string } | null };
 type MasterProduct = { id: string; name: string; unit: string; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
+type SellerVerificationDocument = { id: string; shop_id: string; owner_id: string; document_type: "owner_identity" | "business_registration" | "pan_vat"; file_path: string; original_filename: string; mime_type: string; file_size: number; status: "pending" | "approved" | "rejected"; review_note: string | null; created_at: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
 type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
@@ -116,6 +117,10 @@ export default function App() {
   const [appRole,setAppRole] = useState("customer");
   const [availableRoles,setAvailableRoles] = useState<string[]>(["customer"]);
   const [adminShops,setAdminShops] = useState<AdminShop[]>([]);
+  const [verificationDocs,setVerificationDocs] = useState<SellerVerificationDocument[]>([]);
+  const [sellerVerificationDocs,setSellerVerificationDocs] = useState<SellerVerificationDocument[]>([]);
+  const [verificationMessage,setVerificationMessage] = useState("");
+  const [uploadingDocument,setUploadingDocument] = useState<string|null>(null);
   const [adminMessage,setAdminMessage] = useState("");
   const [adminLoading,setAdminLoading] = useState(false);
   const [riderProfiles,setRiderProfiles] = useState<RiderProfile[]>([]);
@@ -332,6 +337,11 @@ export default function App() {
 
   async function moderateShop(shopId:string,status:"approved"|"rejected"|"suspended") {
     if (!supabase || appRole !== "admin") return;
+    if (status === "approved") {
+      const required = ["owner_identity","business_registration","pan_vat"];
+      const approved = verificationDocs.filter(doc=>doc.shop_id===shopId && doc.status==="approved").map(doc=>doc.document_type);
+      if (!required.every(type=>approved.includes(type as any))) { setAdminMessage("Cannot approve yet: approve all three seller documents first."); return; }
+    }
     setAdminMessage("Updating shop status…");
     const {error} = await supabase.from("shops").update({status}).eq("id",shopId);
     if (error) { setAdminMessage(error.message); return; }
@@ -503,6 +513,50 @@ export default function App() {
     setAdminMessage("Catalogue image updated. New seller listings will use this image by default.");
   }
 
+  async function refreshVerificationDocuments() {
+    if (!supabase || !shop?.id || !userId) return;
+    const {data,error} = await supabase.from("seller_verification_documents").select("id,shop_id,owner_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").eq("shop_id",shop.id).order("created_at",{ascending:false});
+    if (error) { setVerificationMessage(error.message); return; }
+    setSellerVerificationDocs((data || []) as SellerVerificationDocument[]);
+  }
+  async function uploadSellerDocument(documentType:SellerVerificationDocument["document_type"],file:File) {
+    if (!supabase || !shop?.id || !userId) return;
+    if (!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)) { setVerificationMessage("Use a PDF, JPG, PNG or WEBP file."); return; }
+    if (file.size > 10 * 1024 * 1024) { setVerificationMessage("Each document must be 10 MB or smaller."); return; }
+    setUploadingDocument(documentType); setVerificationMessage("Uploading document securely…");
+    const extension = file.name.split(".").pop()?.toLowerCase() || "file";
+    const path = `${userId}/${shop.id}/${documentType}-${crypto.randomUUID()}.${extension}`;
+    const {error:uploadError} = await supabase.storage.from("seller-verification").upload(path,file,{contentType:file.type,upsert:false});
+    if (uploadError) { setVerificationMessage(uploadError.message); setUploadingDocument(null); return; }
+    const existing = sellerVerificationDocs.find(doc=>doc.document_type===documentType);
+    const payload = {shop_id:shop.id,owner_id:userId,document_type:documentType,file_path:path,original_filename:file.name,mime_type:file.type,file_size:file.size,status:"pending",review_note:null,reviewed_by:null,reviewed_at:null};
+    const result = existing?.status==="rejected"
+      ? await supabase.from("seller_verification_documents").update(payload).eq("id",existing.id)
+      : await supabase.from("seller_verification_documents").insert(payload);
+    if (result.error) { await supabase.storage.from("seller-verification").remove([path]); setVerificationMessage(result.error.message); setUploadingDocument(null); return; }
+    setVerificationMessage("Document uploaded. It is waiting for admin review."); setUploadingDocument(null); await refreshVerificationDocuments();
+  }
+  async function refreshAdminVerificationDocuments() {
+    if (!supabase || appRole !== "admin") return;
+    const {data,error} = await supabase.from("seller_verification_documents").select("id,shop_id,owner_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").order("created_at",{ascending:false}).limit(300);
+    if (error) { setAdminMessage("Verification documents: " + error.message); return; }
+    setVerificationDocs((data || []) as SellerVerificationDocument[]);
+  }
+  async function openVerificationDocument(path:string) {
+    if (!supabase) return;
+    const {data,error} = await supabase.storage.from("seller-verification").createSignedUrl(path,300);
+    if (error || !data?.signedUrl) { setAdminMessage(error?.message || "Could not open document."); return; }
+    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+  }
+  async function reviewSellerDocument(doc:SellerVerificationDocument,status:"approved"|"rejected") {
+    if (!supabase || appRole !== "admin") return;
+    const {error} = await supabase.from("seller_verification_documents").update({status,reviewed_by:userId,reviewed_at:new Date().toISOString(),review_note:status==="approved"?"Document verified by admin.":"Please upload a corrected document."}).eq("id",doc.id);
+    if (error) { setAdminMessage(error.message); return; }
+    setAdminMessage("Document marked " + status + "."); await refreshAdminVerificationDocuments();
+  }
+  useEffect(()=>{ if (shop?.id) void refreshVerificationDocuments(); },[shop?.id]);
+  useEffect(()=>{ if (appRole==="admin") void refreshAdminVerificationDocuments(); },[appRole]);
+
   async function refreshSellerProducts() {
     if (!supabase || !shop?.id) return;
     const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,catalog_product_id,catalog_products(image_url),category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
@@ -672,7 +726,7 @@ export default function App() {
           {masterProducts.length ? <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))",gap:"10px"}}>{masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).map(item=><article className="inventory-card" key={item.id}><div className="inventory-product" style={{alignItems:"center"}}>{item.image_url ? <img src={item.image_url} loading="lazy" alt={item.name} style={{width:72,height:72,objectFit:"cover",borderRadius:10,background:"#f5f6f7"}}/> : <span>🛍️</span>}<div style={{flex:1,minWidth:0}}><b>{item.name}</b><small>{item.categories?.name || "Other"} · {item.unit}</small></div><button type="button" className="outline-action" onClick={()=>{setEditingMasterImageId(item.id);setMasterImageDraft(item.image_url || "");}}>Edit photo</button></div>{editingMasterImageId===item.id && <form className="inventory-edit" onSubmit={e=>{e.preventDefault();void saveMasterImage(item.id);}}><input type="url" value={masterImageDraft} onChange={e=>setMasterImageDraft(e.target.value)} placeholder="Paste generic product photo URL"/><div className="inventory-actions"><button className="auth-submit">Save photo</button><button type="button" className="outline-action" onClick={()=>setEditingMasterImageId(null)}>Cancel</button></div></form>}</article>)}</div> : <p className="shop-status">No master products yet. Add the first product above.</p>}
         </div>
         <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
-        <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
+        <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small><div className="verification-doc-list"><b>Verification documents</b>{verificationDocs.filter(doc=>doc.shop_id===item.id).map(doc=><div key={doc.id} className="verification-doc-row"><span>{doc.document_type.replaceAll("_"," ")} · {doc.status}</span><button type="button" className="outline-action" onClick={()=>void openVerificationDocument(doc.file_path)}>View securely</button>{doc.status!=="approved" && <button type="button" className="outline-action" onClick={()=>void reviewSellerDocument(doc,"approved")}>Verify</button>}{doc.status!=="rejected" && <button type="button" className="outline-action danger-action" onClick={()=>void reviewSellerDocument(doc,"rejected")}>Reject document</button>}</div>)}{!verificationDocs.some(doc=>doc.shop_id===item.id) && <small>No documents uploaded yet.</small>}</div></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve shop</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
         
         <div className="orders-block rider-admin">
           <div className="inventory-heading"><h3>Rider accounts</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh riders & orders</button></div>
@@ -726,6 +780,7 @@ export default function App() {
         <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
         {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
           <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
+          <div className="verification-upload"><h3>Seller verification documents</h3><p>Upload clear copies. Files are private and visible only to you and Click2Have administrators. PDF, JPG, PNG or WEBP · maximum 10 MB each.</p>{([{type:"owner_identity",label:"Owner identity document"},{type:"business_registration",label:"Business registration certificate"},{type:"pan_vat",label:"PAN / VAT certificate"}] as const).map(item=>{const doc=sellerVerificationDocs.find(d=>d.document_type===item.type);return <div className="verification-upload-row" key={item.type}><div><b>{item.label}</b><small>{doc ? `${doc.original_filename} · ${doc.status}` : "Not uploaded yet"}</small>{doc?.review_note && <small>{doc.review_note}</small>}</div>{(!doc || doc.status==="rejected") && <label className="outline-action">{uploadingDocument===item.type?"Uploading…":"Upload / replace"}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={uploadingDocument!==null} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSellerDocument(item.type,file);e.currentTarget.value="";}} style={{display:"none"}}/></label>}</div>})}{verificationMessage && <p className="auth-message">{verificationMessage}</p>}</div>
           {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3>
             <input type="search" value={sellerCatalogSearch} onChange={e=>setSellerCatalogSearch(e.target.value)} placeholder="Search shared catalogue by product name..."/>
             <select value={selectedCatalogProductId} onChange={e=>{const id=e.target.value;const item=masterProducts.find(p=>p.id===id);setSelectedCatalogProductId(id);if(item){setProductName(item.name);setProductUnit(item.unit);setProductCategory(item.categories?.name || "Other");setProductImageUrl(item.image_url || "");}}}>
