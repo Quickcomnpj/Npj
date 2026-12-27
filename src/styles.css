@@ -187,3 +187,22 @@
 @media (max-width: 600px) {
   .profile-card { padding: 15px; }
 }
+
+
+/* Customer My Account menu */
+.account-profile-banner{display:flex;align-items:center;gap:18px;margin:22px 0 20px;padding:22px 24px;border-radius:18px;background:linear-gradient(115deg,#fce0ee,#f8c9df 65%,#f1d9f0);color:#27113f}
+.account-avatar{position:relative;display:grid;place-items:center;flex:0 0 82px;width:82px;height:82px;border:0;border-radius:50%;background:#563078;color:white;font-size:46px;cursor:pointer}
+.account-avatar span{position:absolute;right:-2px;bottom:0;display:grid;place-items:center;width:29px;height:29px;border:3px solid #f8d1e4;border-radius:50%;background:#2b1243;color:#fff;font-size:14px}
+.account-profile-copy{display:grid;gap:4px;flex:1;min-width:0;border:0;background:none;text-align:left;color:inherit;cursor:pointer}
+.account-profile-copy b{font:800 22px Manrope}.account-profile-copy strong{font-size:18px}.account-profile-copy small{font-size:13px;color:#594765;overflow-wrap:anywhere}.account-profile-copy span{font-size:11px;font-weight:800;color:#6e285b;margin-top:3px}
+.account-verified{align-self:flex-end;padding:7px 10px;border-radius:20px;background:#fff8;color:#342047;font-size:10px;font-weight:800;white-space:nowrap}
+.account-menu{overflow:hidden;margin:0 0 24px;border:1px solid #eee8f0;border-radius:18px;background:#fff;box-shadow:0 8px 26px #34204a0b}
+.account-menu-item{display:flex;align-items:center;gap:16px;width:100%;min-height:88px;padding:13px 20px;border:0;border-bottom:1px solid #eeeaf0;background:#fff;text-align:left;cursor:pointer}
+.account-menu-item:last-child{border-bottom:0}.account-menu-item:hover{background:#fff8fb}
+.account-menu-icon{display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border-radius:15px;color:white;font-size:27px}
+.account-icon-orders{background:#f32b70}.account-icon-addresses{background:#2688f3}.account-icon-wallet{background:#35b85a}.account-icon-gifts{background:#a23ce8}.account-icon-support{background:#ff790d}.account-icon-privacy{background:#08b6b6}.account-icon-logout{background:#f5b5d0;color:#701044}
+.account-menu-text{display:grid;gap:4px;flex:1;min-width:0}.account-menu-text b{font:800 17px Manrope;color:#201331}.account-menu-text small{font-size:12px;color:#716a7b}.account-menu-arrow{font-size:30px;line-height:1;color:#45236b}
+.account-subheading{display:flex;align-items:center;gap:16px;margin:18px 0 8px}.account-subheading h3{margin:0;font:800 21px Manrope;color:#251438}
+.account-placeholder{display:grid;justify-items:center;gap:10px;max-width:680px;margin:18px auto 30px;padding:34px 22px;border:1px solid var(--line);border-radius:16px;background:#fff;text-align:center}
+.account-placeholder>span{display:grid;place-items:center;width:58px;height:58px;border-radius:17px;background:#fce5f0;font-size:28px}.account-placeholder b{font:800 17px Manrope}.account-placeholder p{max-width:440px;margin:0;color:var(--muted);font-size:13px;line-height:1.6}.account-placeholder a{color:var(--orange);font-weight:800}
+@media(max-width:600px){.account-profile-banner{gap:13px;margin:16px 0;padding:17px 14px}.account-avatar{flex-basis:65px;width:65px;height:65px;font-size:36px}.account-profile-copy b{font-size:19px}.account-profile-copy strong{font-size:15px}.account-profile-copy small{font-size:11px}.account-verified{display:none}.account-menu-item{min-height:78px;padding:11px 13px;gap:13px}.account-menu-icon{flex-basis:50px;width:50px;height:50px;border-radius:13px;font-size:23px}.account-menu-text b{font-size:15px}.account-menu-text small{font-size:11px}.account-subheading{align-items:flex-start;flex-direction:column}}
