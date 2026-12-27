@@ -283,3 +283,156 @@ header{gap:22px}
 
 /* Keep the basket panel in view when opened from the header or cart bar. */
 .checkout-panel{scroll-margin-top:24px;margin-bottom:110px}
+
+
+/* Shared Click2Have dashboard design system — customer, seller, rider and admin */
+:root{
+  --brand-primary:#263d2e;
+  --brand-accent:#f45b35;
+  --surface-page:#fffdf9;
+  --surface-card:#ffffff;
+  --surface-soft:#f6f5ef;
+  --text-primary:#20271f;
+  --text-muted:#777d73;
+  --border-subtle:#eee9e1;
+  --status-success-bg:#e8f2e6;
+  --status-success-text:#35613b;
+  --status-warning-bg:#fff2df;
+  --status-warning-text:#8a5a19;
+  --status-danger-bg:#f9e9e5;
+  --status-danger-text:#9c4437;
+}
+.seller-dashboard,.admin-panel,.account-panel,.wallet-section,.checkout-panel{
+  color:var(--text-primary);
+  border-color:var(--border-subtle);
+  border-radius:16px;
+  box-shadow:0 8px 26px #263d2e08;
+}
+.seller-dashboard,.admin-panel,.account-panel,.wallet-section,.checkout-panel{
+  background:var(--surface-card);
+}
+.seller-dashboard .eyebrow,.admin-panel .eyebrow,.account-panel .eyebrow,
+.wallet-section .eyebrow,.checkout-panel .eyebrow{
+  color:var(--brand-accent);
+}
+.seller-dashboard h2,.admin-panel h2,.account-panel h2,.checkout-panel h2,
+.wallet-section h2,.seller-dashboard h3,.admin-panel h3,.account-panel h3{
+  color:var(--text-primary);
+  font-family:Manrope,'DM Sans',sans-serif;
+  letter-spacing:-.45px;
+}
+.seller-dashboard>p,.admin-panel>p,.admin-head p,.account-panel>p,
+.wallet-section p,.checkout-panel p{
+  color:var(--text-muted);
+}
+.seller-dashboard input,.seller-dashboard select,.seller-dashboard textarea,
+.admin-panel input,.admin-panel select,.admin-panel textarea,
+.account-panel input,.account-panel select,.account-panel textarea,
+.checkout-panel input,.checkout-panel select,.checkout-panel textarea,
+.wallet-section input{
+  min-height:42px;
+  border:1px solid var(--border-subtle);
+  border-radius:9px;
+  background:#fff;
+  color:var(--text-primary);
+}
+.seller-dashboard input:focus,.seller-dashboard select:focus,.seller-dashboard textarea:focus,
+.admin-panel input:focus,.admin-panel select:focus,.admin-panel textarea:focus,
+.account-panel input:focus,.account-panel select:focus,.account-panel textarea:focus,
+.checkout-panel input:focus,.checkout-panel select:focus,.checkout-panel textarea:focus,
+.wallet-section input:focus{
+  outline:2px solid #f45b3530;
+  border-color:var(--brand-accent);
+}
+.seller-dashboard button:not(.auth-close),.admin-panel button:not(.auth-close),
+.account-panel button:not(.auth-close),.checkout-panel button:not(.auth-close),
+.wallet-section button:not(.auth-close){
+  font-family:'DM Sans',sans-serif;
+}
+.seller-dashboard .auth-submit,.admin-panel .auth-submit,
+.account-panel .auth-submit,.checkout-panel .auth-submit,
+.wallet-section .wallet-add-button{
+  min-height:42px;
+  border:0;
+  border-radius:9px;
+  background:var(--brand-primary);
+  color:#fff;
+  font-weight:800;
+}
+.seller-dashboard .outline-action,.admin-panel .outline-action,
+.account-panel .outline-action,.wallet-section .outline-action{
+  min-height:38px;
+  border:1px solid var(--border-subtle);
+  border-radius:9px;
+  background:#fff;
+  color:var(--brand-primary);
+  font-weight:700;
+}
+.seller-dashboard .shop-status,.admin-panel .shop-status,
+.account-panel .shop-status,.checkout-panel .shop-status{
+  border:1px solid var(--border-subtle);
+  background:var(--surface-soft);
+  color:var(--text-muted);
+  line-height:1.55;
+}
+.seller-dashboard .status-pill,.admin-panel .status-pill,
+.account-panel .status-pill,.wallet-section .status-pill{
+  background:var(--surface-soft);
+  color:#4e634d!important;
+  font-weight:700;
+}
+.seller-dashboard .order-card,.admin-panel .order-card,
+.account-panel .order-card,.wallet-section .wallet-transaction{
+  border-color:var(--border-subtle);
+}
+.seller-dashboard .verification-upload,.seller-dashboard .verification-doc-list,
+.admin-panel .verification-upload,.admin-panel .verification-doc-list{
+  border-color:var(--border-subtle);
+  border-radius:13px;
+  background:var(--surface-soft);
+}
+.seller-dashboard .verification-upload p,.admin-panel .verification-upload p{
+  color:var(--text-muted);
+}
+.admin-panel .admin-stats>div{
+  border:1px solid var(--border-subtle);
+  background:var(--surface-soft);
+}
+.admin-panel .admin-status.approved{background:var(--status-success-bg);color:var(--status-success-text)}
+.admin-panel .admin-status.rejected,.admin-panel .admin-status.suspended{background:var(--status-danger-bg);color:var(--status-danger-text)}
+.account-panel .account-profile-banner{
+  border:1px solid #e4eadf;
+  background:linear-gradient(115deg,#f0f5eb,#e8f0e4 70%,#f8f4ec);
+  color:var(--text-primary);
+}
+.account-panel .account-avatar{background:var(--brand-primary)}
+.account-panel .account-avatar span{border-color:#e8f0e4;background:var(--brand-accent)}
+.account-panel .account-profile-copy small{color:var(--text-muted)}
+.account-panel .account-profile-copy span{color:var(--brand-primary)}
+.account-panel .account-verified{background:#fff;color:var(--brand-primary)}
+.account-panel .account-menu{border-color:var(--border-subtle);box-shadow:0 8px 26px #263d2e08}
+.account-panel .account-menu-item{border-color:var(--border-subtle)}
+.account-panel .account-menu-item:hover{background:var(--surface-soft)}
+.account-panel .account-menu-text b{color:var(--text-primary)}
+.account-panel .account-menu-text small{color:var(--text-muted)}
+.account-panel .account-menu-arrow{color:var(--brand-primary)}
+.account-panel .account-subheading h3{color:var(--text-primary)}
+.account-panel .account-placeholder{border-color:var(--border-subtle);background:var(--surface-card)}
+.account-panel .account-placeholder>span{background:var(--surface-soft)}
+.account-panel .account-placeholder a{color:var(--brand-accent)}
+@media(max-width:700px){
+  .seller-dashboard,.admin-panel,.account-panel,.wallet-section,.checkout-panel{
+    border-radius:14px;
+  }
+  .seller-dashboard .inventory-heading,.admin-panel .inventory-heading{
+    flex-wrap:wrap;
+  }
+  .seller-dashboard .order-card,.admin-panel .order-card,
+  .account-panel .order-card{
+    flex-wrap:wrap;
+  }
+  .seller-dashboard .order-meta,.admin-panel .order-meta,
+  .account-panel .order-meta{
+    justify-items:start;
+  }
+}
