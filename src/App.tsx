@@ -184,6 +184,11 @@ export default function App() {
   },[wishlist]);
 
   useEffect(() => {
+    if (!checkoutOpen) return;
+    document.getElementById("checkout-panel")?.scrollIntoView({behavior:"smooth",block:"start"});
+  },[checkoutOpen]);
+
+  useEffect(() => {
     window.localStorage.setItem("click2have:recently-viewed:v1",JSON.stringify(recentlyViewed));
   },[recentlyViewed]);
 
@@ -1051,7 +1056,7 @@ export default function App() {
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
 
-      {checkoutOpen && (!userEmail || appRole==="customer") && <section className="checkout-panel">
+      {checkoutOpen && (!userEmail || appRole==="customer") && <section id="checkout-panel" className="checkout-panel">
         <div className="eyebrow">YOUR BASKET</div><h2>Review your order</h2>
         {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal · delivery fee confirmed by seller</span><b>{money(total)}</b></div>
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
