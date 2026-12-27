@@ -55,9 +55,9 @@ function DeliveryMap({latitude,longitude,destination,label}:{latitude:number;lon
   const bbox = [longitude-delta,latitude-delta,longitude+delta,latitude+delta].join("%2C");
   const mapUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude}%2C${longitude}`;
   const directionsUrl = destination ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}` : "";
-  return <div style={{marginTop:12,border:"1px solid #dce3e8",borderRadius:12,overflow:"hidden"}}>
+  return <div className="delivery-map-card" style={{marginTop:12,border:"1px solid #dce3e8",borderRadius:12,overflow:"hidden"}}>
     <div style={{padding:"10px 12px",fontWeight:700,fontSize:13}}>📍 {label}</div>
-    <iframe title={label} src={mapUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade" style={{width:"100%",height:220,border:0,display:"block"}}/>
+    <iframe className="delivery-map-frame" title={label} src={mapUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>
     <div style={{padding:10,display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
       <small>Updated GPS position · OpenStreetMap</small>
       {directionsUrl && <a href={directionsUrl} target="_blank" rel="noreferrer" className="outline-action" style={{textDecoration:"none"}}>Navigate to destination ↗</a>}
