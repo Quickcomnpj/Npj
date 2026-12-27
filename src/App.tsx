@@ -170,6 +170,9 @@ export default function App() {
   const [myRiderVerificationDocs,setMyRiderVerificationDocs] = useState<RiderVerificationDocument[]>([]);
   const [riderVerificationMessage,setRiderVerificationMessage] = useState("");
   const [deliveryAdminOrders,setDeliveryAdminOrders] = useState<DeliveryAdminOrder[]>([]);
+  const [adminOrders,setAdminOrders] = useState<Order[]>([]);
+  const [adminOrderSearch,setAdminOrderSearch] = useState("");
+  const [adminOrderStatus,setAdminOrderStatus] = useState("all");
   const [riderAssignments,setRiderAssignments] = useState<any[]>([]);
   const [riderDeliveryRequests,setRiderDeliveryRequests] = useState<any[]>([]);
   const [riderPayoutRows,setRiderPayoutRows] = useState<any[]>([]);
@@ -308,12 +311,13 @@ export default function App() {
 
   async function refreshRiderAdminData() {
     if (!supabase || appRole !== "admin") return;
-    const [{data:profiles,error:profilesError},{data:orders,error:ordersError},{data:payouts,error:payoutsError},{data:riderDocs,error:riderDocsError},{data:locations,error:locationsError}] = await Promise.all([
+    const [{data:profiles,error:profilesError},{data:orders,error:ordersError},{data:payouts,error:payoutsError},{data:riderDocs,error:riderDocsError},{data:locations,error:locationsError},{data:allOrders,error:allOrdersError}] = await Promise.all([
       supabase.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}).limit(100),
       supabase.from("orders").select("id,order_number,status,delivery_mode,total,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(rider_id,picked_up_at,delivered_at)").eq("delivery_mode","platform_rider").eq("status","ready_for_pickup").order("created_at",{ascending:false}).limit(100),
       supabase.from("delivery_assignments").select("id,rider_id,commission_amount,commission_paid_at,delivered_at,orders(order_number,total,status)").not("delivered_at","is",null).gt("commission_amount",0).order("delivered_at",{ascending:false}).limit(100),
       supabase.from("rider_verification_documents").select("id,rider_id,document_type,file_path,original_filename,mime_type,file_size,status,review_note,created_at").order("created_at",{ascending:false}).limit(300),
-      supabase.from("rider_live_locations").select("assignment_id,order_id,rider_id,latitude,longitude,accuracy_m,updated_at,orders(order_number,status,shops(name),customer_addresses(address_line,area))").in("orders.status",["ready_for_pickup","picked_up"]).order("updated_at",{ascending:false}).limit(100)
+      supabase.from("rider_live_locations").select("assignment_id,order_id,rider_id,latitude,longitude,accuracy_m,updated_at,orders(order_number,status,shops(name),customer_addresses(address_line,area))").in("orders.status",["ready_for_pickup","picked_up"]).order("updated_at",{ascending:false}).limit(100),
+      supabase.from("orders").select("id,order_number,status,delivery_mode,payment_method,payment_status,subtotal,delivery_fee,total,created_at,shops(name),customer_addresses(recipient_name,phone,address_line,area,landmark),delivery_assignments(id,rider_id,rider:profiles(full_name,phone)),order_items(product_name_snapshot,quantity)").order("created_at",{ascending:false}).limit(200)
     ]);
     if (profilesError) setAdminMessage("Rider roster: " + profilesError.message);
     else setRiderProfiles((profiles || []) as RiderProfile[]);
@@ -323,6 +327,8 @@ export default function App() {
     else setAdminLiveLocations(locations || []);
     if (ordersError) setAdminMessage("Delivery orders: " + ordersError.message);
     else setDeliveryAdminOrders((orders || []).map((order:any)=>({...order,delivery_assignments:asRelationArray(order.delivery_assignments)})) as unknown as DeliveryAdminOrder[]);
+    if (allOrdersError) setAdminMessage("All orders: " + allOrdersError.message);
+    else setAdminOrders((allOrders || []).map((order:any)=>({...order,delivery_assignments:asRelationArray(order.delivery_assignments),order_items:asRelationArray(order.order_items)})) as unknown as Order[]);
     if (payoutsError) setRiderMessage("Commission records: " + payoutsError.message);
     else setRiderPayoutRows(payouts || []);
   }
@@ -336,7 +342,7 @@ export default function App() {
     const client = supabase;
     const channel = client.channel("admin-live-rider-locations")
       .on("postgres_changes",{event:"*",schema:"public",table:"rider_live_locations"},()=>{void refreshRiderAdminData();})
-      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"orders"},()=>{void refreshRiderAdminData();})
+      .on("postgres_changes",{event:"*",schema:"public",table:"orders"},()=>{void refreshRiderAdminData();})
       .subscribe();
     return () => { void client.removeChannel(channel); };
   },[appRole]);
@@ -1100,6 +1106,14 @@ export default function App() {
           <div className="inventory-heading"><h3>Rider accounts</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh riders & orders</button></div>
           <p className="shop-status">Create an account using Sign up, then promote that account to Rider here. Riders can receive delivery requests only after all three verification documents are approved.</p>
           {riderProfiles.length ? riderProfiles.map(profile=><article className="inventory-card" key={profile.id}><div className="inventory-product"><div><b>{profile.full_name || "Unnamed account"}</b><span>{profile.phone || "No phone saved"}</span><small>Role: {profile.role}</small></div><div className="inventory-actions">{profile.role!=="rider" && <button className="outline-action" onClick={()=>void changeProfileRole(profile.id,"rider")}>Make rider</button>}{profile.role==="rider" && <button className="outline-action danger-action" onClick={()=>void changeProfileRole(profile.id,"customer")}>Remove rider role</button>}</div></div>{profile.role==="rider" && <div className="verification-doc-list"><b>Rider verification</b>{([{type:"owner_identity",label:"Government identity"},{type:"driving_licence",label:"Driving licence"},{type:"vehicle_registration",label:"Vehicle registration (bluebook)"}] as const).map(item=>{const doc=riderVerificationDocs.find(d=>d.rider_id===profile.id && d.document_type===item.type);return <div className="verification-doc-row" key={item.type}><span>{item.label} · {doc?.status || "not uploaded"}</span>{doc && <><button type="button" className="outline-action" onClick={()=>void openRiderVerificationDocument(doc.file_path)}>View securely</button>{doc.status!=="approved" && <button type="button" className="outline-action" onClick={()=>void reviewRiderDocument(doc,"approved")}>Verify</button>}{doc.status!=="rejected" && <button type="button" className="outline-action danger-action" onClick={()=>void reviewRiderDocument(doc,"rejected")}>Reject</button>}</>}</div>})}</div>}</article>) : <p className="shop-status">No accounts found.</p>}
+        </div>
+        <div className="orders-block rider-admin">
+          <div className="inventory-heading"><h3>All orders ({adminOrders.length})</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh orders</button></div>
+          <div className="seller-fields"><input type="search" value={adminOrderSearch} onChange={e=>setAdminOrderSearch(e.target.value)} placeholder="Search order, customer, shop, phone or product..." aria-label="Search all orders"/><select value={adminOrderStatus} onChange={e=>setAdminOrderStatus(e.target.value)} aria-label="Filter orders by status"><option value="all">All statuses</option>{["placed","accepted","preparing","ready_for_pickup","picked_up","delivered","cancelled"].map(status=><option key={status} value={status}>{statusLabel(status)}</option>)}</select></div>
+          <div className="admin-stats">{["placed","accepted","preparing","ready_for_pickup","picked_up","delivered"].map(status=><div key={status}><b>{adminOrders.filter(order=>order.status===status).length}</b><span>{statusLabel(status)}</span></div>)}</div>
+          {adminOrders.filter(order=>adminOrderStatus==="all" || order.status===adminOrderStatus).filter(order=>{const q=adminOrderSearch.trim().toLowerCase();if(!q)return true;const a=order.customer_addresses;const rider=order.delivery_assignments?.[0]?.rider;return [order.order_number,order.status,statusLabel(order.status),order.delivery_mode,statusLabel(order.delivery_mode),order.payment_method,order.payment_status,order.shops?.name,a?.recipient_name,a?.phone,a?.address_line,a?.area,a?.landmark,rider?.full_name,rider?.phone,...(order.order_items||[]).map(item=>item.product_name_snapshot)].join(" ").toLowerCase().includes(q);}).map(order=><article className="order-card" key={order.id}><div><b>Order #{order.order_number} · {money(order.total)}</b><span>{order.shops?.name || "Local shop"} · {new Date(order.created_at).toLocaleString()}</span><small>{(order.order_items||[]).map(item=>`${item.product_name_snapshot} × ${item.quantity}`).join(" · ") || "Items unavailable"}</small><small>Customer: {order.customer_addresses?.recipient_name || "Not available"} · {order.customer_addresses?.phone || "No phone"}{order.customer_addresses?.address_line ? ` · ${order.customer_addresses.address_line}, ${order.customer_addresses.area}` : ""}</small><small>Delivery: {statusLabel(order.delivery_mode)} · Payment: {statusLabel(order.payment_method || "unknown")} / {statusLabel(order.payment_status || "unknown")}</small><small>Subtotal {money(Number(order.subtotal ?? order.total))} · Delivery fee {money(Number(order.delivery_fee || 0))}</small>{order.delivery_assignments?.[0]?.rider && <small>Rider: {order.delivery_assignments[0].rider.full_name || "Name unavailable"} · {order.delivery_assignments[0].rider.phone || "No phone"}</small>}</div><div className="order-meta"><span className="status-pill">{statusLabel(order.status)}</span></div></article>)}
+          {adminOrders.length===0 && <p className="shop-status">No orders found.</p>}
+          {adminOrders.length>0 && adminOrders.filter(order=>(adminOrderStatus==="all" || order.status===adminOrderStatus) && (()=>{const q=adminOrderSearch.trim().toLowerCase();if(!q)return true;const a=order.customer_addresses;return [order.order_number,order.status,statusLabel(order.status),order.delivery_mode,statusLabel(order.delivery_mode),order.payment_method,order.payment_status,order.shops?.name,a?.recipient_name,a?.phone,a?.address_line,a?.area,a?.landmark,...(order.order_items||[]).map(item=>item.product_name_snapshot)].join(" ").toLowerCase().includes(q);})()).length===0 && <p className="shop-status">No orders match the selected filter.</p>}
         </div>
         <div className="orders-block rider-admin">
           <h3>Orders waiting for a Click2Have rider</h3>
