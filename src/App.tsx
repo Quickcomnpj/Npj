@@ -11,7 +11,7 @@ type SellerVerificationDocument = { id: string; shop_id: string; owner_id: strin
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type RiderVerificationDocument = { id:string; rider_id:string; document_type:"owner_identity"|"driving_licence"|"vehicle_registration"; file_path:string; original_filename:string; mime_type:string; file_size:number; status:"pending"|"approved"|"rejected"; review_note:string|null; created_at:string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
-type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; delivery_assignments?: { id: string; rider_id: string | null; rider?: { full_name: string | null; phone: string | null } | null }[]; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
+type Order = { id: string; order_number: number; status: string; delivery_mode: string; payment_method?: string; payment_status?: string; total: number; created_at: string; order_items?: { product_name_snapshot: string; quantity: number }[]; shops?: { name: string } | null; delivery_assignments?: { id: string; rider_id: string | null; rider?: { full_name: string | null; phone: string | null } | null }[]; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null };
 const asRelationArray = <T,>(value: T | T[] | null | undefined): T[] =>
   Array.isArray(value) ? value : value == null ? [] : [value];
 
@@ -136,6 +136,7 @@ export default function App() {
   const [area,setArea] = useState("Nepalgunj");
   const [landmark,setLandmark] = useState("");
   const [deliveryMode,setDeliveryMode] = useState("platform_rider");
+  const [checkoutPaymentMethod,setCheckoutPaymentMethod] = useState<"cash_on_delivery"|"wallet">("cash_on_delivery");
   const [checkoutMessage,setCheckoutMessage] = useState("");
   const [placingOrder,setPlacingOrder] = useState(false);
   const [customerOrders,setCustomerOrders] = useState<Order[]>([]);
@@ -481,7 +482,7 @@ export default function App() {
 
   async function refreshOrders() {
     if (!supabase || !userId) return;
-    const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,payment_status,total,created_at,shops(name,address,area,latitude,longitude),customer_addresses(address_line,area,latitude,longitude),order_items(product_name_snapshot,quantity),delivery_assignments(id,rider_id,rider:profiles!delivery_assignments_rider_id_fkey(full_name,phone))").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
+    const {data,error} = await supabase.from("orders").select("id,order_number,status,delivery_mode,payment_method,payment_status,total,created_at,shops(name,address,area,latitude,longitude),customer_addresses(address_line,area,latitude,longitude),order_items(product_name_snapshot,quantity),delivery_assignments(id,rider_id,rider:profiles!delivery_assignments_rider_id_fkey(full_name,phone))").eq("customer_id",userId).order("created_at",{ascending:false}).limit(20);
     if (!error) setCustomerOrders((data || []).map((order:any)=>({...order,delivery_assignments:asRelationArray(order.delivery_assignments)})) as unknown as Order[]);
     if (shop?.id) {
       const {data:sellerData,error:sellerError} = await supabase.from("orders").select("id,order_number,status,delivery_mode,total,created_at,order_items(product_name_snapshot,quantity),customer_addresses(recipient_name,phone,address_line,area,landmark)").eq("shop_id",shop.id).order("created_at",{ascending:false}).limit(50);
@@ -940,13 +941,14 @@ export default function App() {
     setPlacingOrder(true); setCheckoutMessage("Checking stock and placing your order…");
     const {data,error} = await supabase.rpc("place_marketplace_order",{
       p_items:cartItems.map(p=>({product_id:String(p.id),quantity:cart[String(p.id)]})),
-      p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode
+      p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode,p_payment_method:checkoutPaymentMethod
     });
     setPlacingOrder(false);
     if (error) { setCheckoutMessage(error.message); return; }
     const created = Array.isArray(data) ? data[0] : data;
-    setCheckoutMessage(`Order #${created?.order_number ?? ""} placed successfully. Pay cash on delivery.`);
+    setCheckoutMessage(`Order #${created?.order_number ?? ""} placed successfully. ${checkoutPaymentMethod==="wallet"?"Paid from Click2Have Wallet.":"Pay cash on delivery."}`);
     setCart({}); setCheckoutOpen(false); await refreshOrders();
+    if (checkoutPaymentMethod==="wallet") await refreshWallet();
   }
 
   async function updateSellerOrder(orderId:string,status:string,paymentStatus?:string) {
@@ -1003,7 +1005,8 @@ export default function App() {
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
             <h3>Delivery details</h3><input required value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>setDeliveryPhone(e.target.value)} placeholder="Phone number"/><input required value={addressLine} onChange={e=>setAddressLine(e.target.value)} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>setArea(e.target.value)} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>setLandmark(e.target.value)} placeholder="Landmark (optional)"/></div>
             <label className="field-label">Delivery option</label><select value={deliveryMode} onChange={e=>setDeliveryMode(e.target.value)}><option value="platform_rider">Click2Have rider (availability to be confirmed)</option><option value="shop_delivery">Shopkeeper delivery</option><option value="customer_pickup">Pick up from shop</option></select>
-            <p className="shop-status">Payment: Cash on delivery. This order goes to one local shop. Final delivery fee is confirmed by the shop.</p><button className="auth-submit" disabled={placingOrder}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
+            <label className="field-label">Payment method</label><select value={checkoutPaymentMethod} onChange={e=>setCheckoutPaymentMethod(e.target.value as "cash_on_delivery"|"wallet")}><option value="cash_on_delivery">Cash on delivery</option><option value="wallet">Click2Have Money Wallet · Balance {money(walletBalance)}</option></select>
+            <p className="shop-status">This order goes to one local shop. Wallet payments are deducted securely when the order is created. Final delivery fee is confirmed by the shop.</p><button className="auth-submit" disabled={placingOrder}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
           </form>}
         </> : <p>Your cart is empty. Add products to get started.</p>}
         {checkoutMessage && <p className="auth-message">{checkoutMessage}</p>}
@@ -1093,7 +1096,7 @@ export default function App() {
           </form>
           <div className="inventory-block"><h3>Recent wallet activity</h3>{walletTransactions.length ? walletTransactions.map(tx=><article className="inventory-card" key={tx.id}><div className="inventory-product"><div><b>{tx.description}</b><small>{new Date(tx.created_at).toLocaleString()}</small></div><div style={{textAlign:"right"}}><b>{tx.direction==="credit"?"+":"−"}{money(Number(tx.amount))}</b><small>Balance: {money(Number(tx.balance_after))}</small></div></div></article>) : <p className="shop-status">Wallet transactions will appear here after your first verified top-up.</p>}</div>
         </div>}
-        {appRole==="customer" && <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_status==="paid"?"Paid":"Cash on delivery · pending"}</small>{o.delivery_mode==="platform_rider" && o.delivery_assignments?.[0]?.rider && <small>Driver: {o.delivery_assignments[0].rider.full_name || "Name not available"} · Mobile: {o.delivery_assignments[0].rider.phone || "Not available"}</small>}
+        {appRole==="customer" && <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_method==="wallet"?"Paid via Click2Have Wallet":o.payment_status==="paid"?"COD paid":"Cash on delivery · pending"}</small>{o.delivery_mode==="platform_rider" && o.delivery_assignments?.[0]?.rider && <small>Driver: {o.delivery_assignments[0].rider.full_name || "Name not available"} · Mobile: {o.delivery_assignments[0].rider.phone || "Not available"}</small>}
         {o.delivery_mode==="platform_rider" && (o.status==="ready_for_pickup" || o.status==="picked_up") && o.delivery_assignments?.[0]?.id && customerLiveLocations[o.delivery_assignments[0].id] && <DeliveryMap latitude={Number(customerLiveLocations[o.delivery_assignments[0].id].latitude)} longitude={Number(customerLiveLocations[o.delivery_assignments[0].id].longitude)} label={"Live rider location · Order #"+o.order_number}/>}
         {o.delivery_mode==="platform_rider" && (o.status==="ready_for_pickup" || o.status==="picked_up") && o.delivery_assignments?.[0]?.id && !customerLiveLocations[o.delivery_assignments[0].id] && <small>Live rider location will appear here when the rider enables GPS during delivery.</small>}<div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"12px"}}>{customerOrderSteps.map((step,index)=><span key={step} style={{fontSize:"11px",padding:"5px 7px",borderRadius:"20px",background:!cancelled && stepIndex>=index?"#e5f5eb":"#f1f2f3",color:!cancelled && stepIndex>=index?"#176b3a":"#69717a",fontWeight:stepIndex===index?700:500}}>{index+1}. {statusLabel(step)}</span>)}</div>{cancelled && <small> This order was cancelled.</small>}</div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>}) : <p className="shop-status">Your placed orders will appear here.</p>}</div>}
       </section>}
