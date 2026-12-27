@@ -6,7 +6,7 @@ import { supabase } from "./lib/supabase";
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
 type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; catalog_products?: { image_url: string | null } | null; categories?: { name: string } | null };
 type MasterProduct = { id: string; name: string; unit: string; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
-type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
+type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string; owner_full_name?: string | null; owner_phone?: string | null };
 type SellerVerificationDocument = { id: string; shop_id: string; owner_id: string; document_type: "owner_identity" | "business_registration" | "pan_vat"; file_path: string; original_filename: string; mime_type: string; file_size: number; status: "pending" | "approved" | "rejected"; review_note: string | null; created_at: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
@@ -70,6 +70,8 @@ export default function App() {
   const [shop,setShop] = useState<any>(null);
   const [shopName,setShopName] = useState("");
   const [shopPhone,setShopPhone] = useState("");
+  const [sellerFullName,setSellerFullName] = useState("");
+  const [sellerPhone,setSellerPhone] = useState("");
   const [shopAddress,setShopAddress] = useState("");
   const [shopDescription,setShopDescription] = useState("");
   const [shopMessage,setShopMessage] = useState("");
@@ -223,7 +225,7 @@ export default function App() {
         const {data:shops,error:shopsError} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
         if (!active) return;
         if (shopsError) setAdminMessage(shopsError.message);
-        else setAdminShops((shops || []) as AdminShop[]);
+        else setAdminShops(await attachSellerContactDetails(shops || []));
       } else setAdminShops([]);
     }
     void loadRole();
@@ -248,7 +250,6 @@ export default function App() {
   useEffect(() => {
     if (appRole === "admin") void refreshRiderAdminData();
   },[appRole]);
-
   async function changeProfileRole(profileId:string,role:"customer"|"rider") {
     if (!supabase || appRole !== "admin") return;
     setRiderMessage("Updating account role…");
@@ -325,13 +326,22 @@ export default function App() {
     await refreshRiderAssignments();
   }
 
+  async function attachSellerContactDetails(rows:any[]):Promise<AdminShop[]> {
+    if (!supabase || !rows.length) return rows as AdminShop[];
+    const ownerIds=Array.from(new Set(rows.map(row=>row.owner_id).filter(Boolean)));
+    const {data,error}=await supabase.from("profiles").select("id,full_name,phone").in("id",ownerIds);
+    if (error) { setAdminMessage("Shop list loaded, but seller contact details could not be loaded: "+error.message); return rows as AdminShop[]; }
+    const profiles=new Map((data||[]).map((profile:any)=>[profile.id,profile]));
+    return rows.map(row=>({...row,owner_full_name:profiles.get(row.owner_id)?.full_name || null,owner_phone:profiles.get(row.owner_id)?.phone || null})) as AdminShop[];
+  }
+
   async function refreshAdminShops() {
     if (!supabase || appRole !== "admin") return;
     setAdminLoading(true);
     const {data,error} = await supabase.from("shops").select("id,name,phone,address,area,description,status,created_at,owner_id").order("created_at",{ascending:false}).limit(100);
     setAdminLoading(false);
     if (error) { setAdminMessage(error.message); return; }
-    setAdminShops((data || []) as AdminShop[]);
+    setAdminShops(await attachSellerContactDetails(data || []));
     setAdminMessage("Shop list refreshed.");
   }
 
@@ -353,8 +363,16 @@ export default function App() {
     let active = true;
     async function loadShop() {
       if (!supabase || !userId) { setShop(null); return; }
-      const {data} = await supabase.from("shops").select("id,name,status,phone,address,description,accepts_shop_delivery").eq("owner_id",userId).maybeSingle();
-      if (active) setShop(data);
+      const [{data:shopData},{data:profileData}] = await Promise.all([
+        supabase.from("shops").select("id,name,status,phone,address,description,accepts_shop_delivery").eq("owner_id",userId).maybeSingle(),
+        supabase.from("profiles").select("full_name,phone").eq("id",userId).maybeSingle()
+      ]);
+      if (active) {
+        setShop(shopData);
+        if (profileData) { setSellerFullName(profileData.full_name || ""); setSellerPhone(profileData.phone || ""); }
+        else setSellerFullName(String((await supabase.auth.getUser()).data.user?.user_metadata?.full_name || ""));
+        if (shopData) { setShopName(shopData.name || ""); setShopPhone(shopData.phone || ""); setShopAddress(shopData.address || ""); setShopDescription(shopData.description || ""); }
+      }
     }
     void loadShop();
     return () => { active = false; };
@@ -410,10 +428,21 @@ export default function App() {
     setUserEmail(null); setUserId(null); setShop(null); setCustomerOrders([]); setSellerOrders([]);
   }
 
+  async function saveSellerProfile(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !userId) return;
+    setShopMessage("Saving seller contact details…");
+    const {error}=await supabase.from("profiles").update({full_name:sellerFullName.trim(),phone:sellerPhone.trim()}).eq("id",userId);
+    if (error) { setShopMessage("Could not save seller details: "+error.message); return; }
+    setShopMessage("Seller name and mobile number saved.");
+  }
+
   async function createShop(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!supabase || !userId) return;
-    setShopMessage("Submitting shop for review…");
+    setShopMessage("Saving seller details and submitting shop…");
+    const {error:profileError}=await supabase.from("profiles").update({full_name:sellerFullName.trim(),phone:sellerPhone.trim()}).eq("id",userId);
+    if (profileError) { setShopMessage("Could not save seller details: "+profileError.message); return; }
     const {data,error} = await supabase.from("shops").insert({owner_id:userId,name:shopName,phone:shopPhone,address:shopAddress,description:shopDescription,area:"Nepalgunj"}).select("id,name,status,phone,address,description,accepts_shop_delivery").single();
     if (error) { setShopMessage(error.message); return; }
     setShop(data); setAvailableRoles(current => current.includes("seller") ? current : [...current, "seller"]); setAppRole("seller"); setShopMessage("Application submitted. Your shop is pending admin approval.");
@@ -497,8 +526,7 @@ export default function App() {
     } catch (error:any) {
       setCatalogImportMessage("CSV import failed: "+(error?.message || "Please check the file format."));
     } finally {
-      e.target.value = "";
-    }
+      e.target.value = "";    }
   }
 
   async function saveMasterImage(productId:string) {
@@ -726,7 +754,7 @@ export default function App() {
           {masterProducts.length ? <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))",gap:"10px"}}>{masterProducts.filter(item=>item.name.toLowerCase().includes(masterCatalogSearch.trim().toLowerCase()) && (masterCatalogCategory==="All" || (item.categories?.name || "Other")===masterCatalogCategory)).map(item=><article className="inventory-card" key={item.id}><div className="inventory-product" style={{alignItems:"center"}}>{item.image_url ? <img src={item.image_url} loading="lazy" alt={item.name} style={{width:72,height:72,objectFit:"cover",borderRadius:10,background:"#f5f6f7"}}/> : <span>🛍️</span>}<div style={{flex:1,minWidth:0}}><b>{item.name}</b><small>{item.categories?.name || "Other"} · {item.unit}</small></div><button type="button" className="outline-action" onClick={()=>{setEditingMasterImageId(item.id);setMasterImageDraft(item.image_url || "");}}>Edit photo</button></div>{editingMasterImageId===item.id && <form className="inventory-edit" onSubmit={e=>{e.preventDefault();void saveMasterImage(item.id);}}><input type="url" value={masterImageDraft} onChange={e=>setMasterImageDraft(e.target.value)} placeholder="Paste generic product photo URL"/><div className="inventory-actions"><button className="auth-submit">Save photo</button><button type="button" className="outline-action" onClick={()=>setEditingMasterImageId(null)}>Cancel</button></div></form>}</article>)}</div> : <p className="shop-status">No master products yet. Add the first product above.</p>}
         </div>
         <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
-        <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small><div className="verification-doc-list"><b>Verification documents</b>{verificationDocs.filter(doc=>doc.shop_id===item.id).map(doc=><div key={doc.id} className="verification-doc-row"><span>{doc.document_type.replaceAll("_"," ")} · {doc.status}</span><button type="button" className="outline-action" onClick={()=>void openVerificationDocument(doc.file_path)}>View securely</button>{doc.status!=="approved" && <button type="button" className="outline-action" onClick={()=>void reviewSellerDocument(doc,"approved")}>Verify</button>}{doc.status!=="rejected" && <button type="button" className="outline-action danger-action" onClick={()=>void reviewSellerDocument(doc,"rejected")}>Reject document</button>}</div>)}{!verificationDocs.some(doc=>doc.shop_id===item.id) && <small>No documents uploaded yet.</small>}</div></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve shop</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
+        <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>Shop phone: {item.phone}</p><p>Seller / owner: {item.owner_full_name || "Not provided"}</p><p>Seller mobile: {item.owner_phone || "Not provided"}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small><div className="verification-doc-list"><b>Verification documents</b>{verificationDocs.filter(doc=>doc.shop_id===item.id).map(doc=><div key={doc.id} className="verification-doc-row"><span>{doc.document_type.replaceAll("_"," ")} · {doc.status}</span><button type="button" className="outline-action" onClick={()=>void openVerificationDocument(doc.file_path)}>View securely</button>{doc.status!=="approved" && <button type="button" className="outline-action" onClick={()=>void reviewSellerDocument(doc,"approved")}>Verify</button>}{doc.status!=="rejected" && <button type="button" className="outline-action danger-action" onClick={()=>void reviewSellerDocument(doc,"rejected")}>Reject document</button>}</div>)}{!verificationDocs.some(doc=>doc.shop_id===item.id) && <small>No documents uploaded yet.</small>}</div></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve shop</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
         
         <div className="orders-block rider-admin">
           <div className="inventory-heading"><h3>Rider accounts</h3><button className="outline-action" onClick={()=>void refreshRiderAdminData()}>Refresh riders & orders</button></div>
@@ -778,8 +806,9 @@ export default function App() {
 
       {userEmail && appRole==="seller" && <section id="seller-dashboard" className="seller-dashboard">
         <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
-        {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
+        {!shop ? <form className="seller-form" onSubmit={createShop}><h3>Seller details</h3><input required value={sellerFullName} onChange={e=>setSellerFullName(e.target.value)} placeholder="Seller / owner full name"/><input required type="tel" value={sellerPhone} onChange={e=>setSellerPhone(e.target.value)} placeholder="Seller mobile number"/><h3>Shop details</h3><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required type="tel" value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop contact phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><input required value="Nepalgunj" readOnly aria-label="Shop area"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
           <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
+          <form className="seller-form" onSubmit={saveSellerProfile}><h3>Seller contact details</h3><input required value={sellerFullName} onChange={e=>setSellerFullName(e.target.value)} placeholder="Seller / owner full name"/><input required type="tel" value={sellerPhone} onChange={e=>setSellerPhone(e.target.value)} placeholder="Seller mobile number"/><button className="outline-action">Save seller details</button></form>
           <div className="verification-upload"><h3>Seller verification documents</h3><p>Upload clear copies. Files are private and visible only to you and Click2Have administrators. PDF, JPG, PNG or WEBP · maximum 10 MB each.</p>{([{type:"owner_identity",label:"Owner identity document"},{type:"business_registration",label:"Business registration certificate"},{type:"pan_vat",label:"PAN / VAT certificate"}] as const).map(item=>{const doc=sellerVerificationDocs.find(d=>d.document_type===item.type);return <div className="verification-upload-row" key={item.type}><div><b>{item.label}</b><small>{doc ? `${doc.original_filename} · ${doc.status}` : "Not uploaded yet"}</small>{doc?.review_note && <small>{doc.review_note}</small>}</div>{(!doc || doc.status==="rejected") && <label className="outline-action">{uploadingDocument===item.type?"Uploading…":"Upload / replace"}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={uploadingDocument!==null} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSellerDocument(item.type,file);e.currentTarget.value="";}} style={{display:"none"}}/></label>}</div>})}{verificationMessage && <p className="auth-message">{verificationMessage}</p>}</div>
           {shop.status==="approved" && ["owner_identity","business_registration","pan_vat"].every(type=>sellerVerificationDocs.some(doc=>doc.document_type===type && doc.status==="approved")) ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3>
             <input type="search" value={sellerCatalogSearch} onChange={e=>setSellerCatalogSearch(e.target.value)} placeholder="Search shared catalogue by product name..."/>
