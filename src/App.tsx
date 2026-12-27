@@ -139,6 +139,12 @@ export default function App() {
   const [checkoutMessage,setCheckoutMessage] = useState("");
   const [placingOrder,setPlacingOrder] = useState(false);
   const [customerOrders,setCustomerOrders] = useState<Order[]>([]);
+  const [walletBalance,setWalletBalance] = useState(0);
+  const [walletTransactions,setWalletTransactions] = useState<any[]>([]);
+  const [walletAmount,setWalletAmount] = useState("100");
+  const [walletProvider,setWalletProvider] = useState<"esewa"|"khalti">("esewa");
+  const [walletMessage,setWalletMessage] = useState("");
+  const [walletBusy,setWalletBusy] = useState(false);
   const [sellerOrders,setSellerOrders] = useState<Order[]>([]);
   const [sellerOrderSearch,setSellerOrderSearch] = useState("");
   const [orderMessage,setOrderMessage] = useState("");
@@ -483,6 +489,83 @@ export default function App() {
       else setOrderMessage(sellerError.message);
     }
   }
+
+  async function refreshWallet() {
+    if (!supabase || !userId) return;
+    const [{data:balanceData,error:balanceError},{data:transactions,error:transactionsError}] = await Promise.all([
+      supabase.rpc("get_my_wallet"),
+      supabase.from("wallet_transactions").select("id,transaction_type,direction,amount,balance_after,description,created_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(15)
+    ]);
+    if (balanceError) { setWalletMessage("Could not load wallet balance: " + balanceError.message); return; }
+    const balanceRow = Array.isArray(balanceData) ? balanceData[0] : balanceData;
+    setWalletBalance(Number(balanceRow?.balance || 0));
+    if (!transactionsError) setWalletTransactions(transactions || []);
+  }
+
+  async function addWalletMoney(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !userId) { setWalletMessage("Sign in to use your wallet."); return; }
+    const amount = Number(walletAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) { setWalletMessage("Enter an amount between Rs. 1 and Rs. 1,00,000."); return; }
+    setWalletBusy(true);
+    setWalletMessage("Starting secure payment…");
+    const {data,error} = await supabase.functions.invoke("wallet-payments",{
+      body:{action:"initiate",provider:walletProvider,amount}
+    });
+    setWalletBusy(false);
+    if (error || data?.error) { setWalletMessage(data?.error || error?.message || "Could not start payment."); return; }
+    if (data?.provider==="esewa" && data?.paymentUrl && data?.fields) {
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = data.paymentUrl;
+      Object.entries(data.fields as Record<string,string>).forEach(([name,value]) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+      return;
+    }
+    if (data?.paymentUrl) { window.location.assign(data.paymentUrl); return; }
+    setWalletMessage("Payment provider did not return a checkout link.");
+  }
+
+  useEffect(() => {
+    if (!supabase || !userId || appRole!=="customer") return;
+    void refreshWallet();
+  },[userId,appRole]);
+
+  useEffect(() => {
+    if (!supabase || !userId || appRole!=="customer") return;
+    const params = new URLSearchParams(window.location.search);
+    const callback = params.get("wallet_payment");
+    if (!callback) return;
+    if (callback==="failed") {
+      setWalletMessage("Payment was cancelled or not completed. Your wallet has not been credited.");
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+      return;
+    }
+    if (callback!=="esewa" && callback!=="khalti") return;
+    const data = callback==="esewa" ? (params.get("data") || "").replace(/ /g,"+") : "";
+    const pidx = callback==="khalti" ? params.get("pidx") || "" : "";
+    setWalletMessage("Verifying your payment securely…");
+    void supabase.functions.invoke("wallet-payments",{
+      body:{action:"verify",provider:callback,data,pidx}
+    }).then(async ({data:result,error}) => {
+      if (error || result?.error) {
+        setWalletMessage(result?.error || error?.message || "Payment verification is pending. Refresh your wallet shortly.");
+      } else if (result?.status==="paid") {
+        setWalletMessage("Payment verified. Your wallet has been credited.");
+        await refreshWallet();
+      } else {
+        setWalletMessage(result?.message || "Payment verification is still pending.");
+      }
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    });
+  },[userId,appRole]);
 
   useEffect(() => { void refreshOrders(); },[userId,shop?.id]);
 
@@ -996,6 +1079,20 @@ export default function App() {
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
         <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>{(adminMessage.startsWith("Account access lookup failed:") || adminMessage.startsWith("Admin access active. Shop list could not load:")) && <p className="auth-message">{adminMessage}</p>}{!userPhone && <div className="phone-link-panel"><b>Link your mobile number</b><p>Verify a phone number once to sign in with OTP while keeping this account and its dashboard access.</p><form onSubmit={phoneOtpSent && phoneOtpPurpose==="link" ? verifyPhoneOtp : (e)=>{e.preventDefault();void sendPhoneOtp();}}><input required type="tel" inputMode="tel" value={phoneNumber} disabled={phoneOtpSent && phoneOtpPurpose==="link"} onChange={e=>setPhoneNumber(e.target.value)} placeholder="Nepal mobile number (96/97/98XXXXXXXX)"/>{phoneOtpSent && phoneOtpPurpose==="link" && <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneOtp} onChange={e=>setPhoneOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Enter 6-digit OTP"/>}<button className="outline-action" type="submit" disabled={phoneBusy}>{phoneBusy?"Please wait…":phoneOtpSent && phoneOtpPurpose==="link"?"Verify mobile number":"Send verification OTP"}</button></form>{authMessage && phoneOtpPurpose==="link" && <p className="auth-message">{authMessage}</p>}</div>}{userPhone && <p className="shop-status">Verified mobile number: <strong>{userPhone}</strong></p>}
         {availableRoles.length > 1 && <div className="inventory-actions">{availableRoles.map(role=><button key={role} className={appRole===role?"auth-submit":"outline-action"} onClick={()=>setAppRole(role)}>{role==="admin"?"Admin dashboard":role==="rider"?"Rider dashboard":role==="seller"?"Seller dashboard":"Customer view"}</button>)}</div>}
+        {appRole==="customer" && <div className="orders-block"><div className="inventory-heading"><h3>Click2Have Money Wallet</h3><button className="outline-action" onClick={()=>void refreshWallet()}>Refresh wallet</button></div>
+          <div className="admin-stats"><div><b>{money(walletBalance)}</b><span>Available balance · NPR</span></div></div>
+          <form className="seller-form" onSubmit={addWalletMoney}>
+            <h3>Add money to wallet</h3>
+            <div className="seller-fields">
+              <input required type="number" min="1" max="100000" step="0.01" value={walletAmount} onChange={e=>setWalletAmount(e.target.value)} placeholder="Amount in NPR"/>
+              <select value={walletProvider} onChange={e=>setWalletProvider(e.target.value as "esewa"|"khalti")}><option value="esewa">eSewa</option><option value="khalti">Khalti</option></select>
+            </div>
+            <button className="auth-submit" disabled={walletBusy}>{walletBusy?"Please wait…":"Continue to "+(walletProvider==="esewa"?"eSewa":"Khalti")}</button>
+            <p className="shop-status">Your wallet is credited only after Click2Have verifies the payment directly with the provider.</p>
+            {walletMessage && <p className="auth-message">{walletMessage}</p>}
+          </form>
+          <div className="inventory-block"><h3>Recent wallet activity</h3>{walletTransactions.length ? walletTransactions.map(tx=><article className="inventory-card" key={tx.id}><div className="inventory-product"><div><b>{tx.description}</b><small>{new Date(tx.created_at).toLocaleString()}</small></div><div style={{textAlign:"right"}}><b>{tx.direction==="credit"?"+":"−"}{money(Number(tx.amount))}</b><small>Balance: {money(Number(tx.balance_after))}</small></div></div></article>) : <p className="shop-status">Wallet transactions will appear here after your first verified top-up.</p>}</div>
+        </div>}
         {appRole==="customer" && <div className="orders-block"><div className="inventory-heading"><h3>Your orders</h3><button className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div>{customerOrders.length ? customerOrders.map(o=>{const stepIndex=customerOrderSteps.indexOf(o.status);const cancelled=o.status==="cancelled";return <article className="order-card" key={o.id}><div><b>Order #{o.order_number}</b><span>{o.shops?.name || "Local shop"} · {new Date(o.created_at).toLocaleString()}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small><small>Delivery: {statusLabel(o.delivery_mode)} · Payment: {o.payment_status==="paid"?"Paid":"Cash on delivery · pending"}</small>{o.delivery_mode==="platform_rider" && o.delivery_assignments?.[0]?.rider && <small>Driver: {o.delivery_assignments[0].rider.full_name || "Name not available"} · Mobile: {o.delivery_assignments[0].rider.phone || "Not available"}</small>}
         {o.delivery_mode==="platform_rider" && (o.status==="ready_for_pickup" || o.status==="picked_up") && o.delivery_assignments?.[0]?.id && customerLiveLocations[o.delivery_assignments[0].id] && <DeliveryMap latitude={Number(customerLiveLocations[o.delivery_assignments[0].id].latitude)} longitude={Number(customerLiveLocations[o.delivery_assignments[0].id].longitude)} label={"Live rider location · Order #"+o.order_number}/>}
         {o.delivery_mode==="platform_rider" && (o.status==="ready_for_pickup" || o.status==="picked_up") && o.delivery_assignments?.[0]?.id && !customerLiveLocations[o.delivery_assignments[0].id] && <small>Live rider location will appear here when the rider enables GPS during delivery.</small>}<div style={{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"12px"}}>{customerOrderSteps.map((step,index)=><span key={step} style={{fontSize:"11px",padding:"5px 7px",borderRadius:"20px",background:!cancelled && stepIndex>=index?"#e5f5eb":"#f1f2f3",color:!cancelled && stepIndex>=index?"#176b3a":"#69717a",fontWeight:stepIndex===index?700:500}}>{index+1}. {statusLabel(step)}</span>)}</div>{cancelled && <small> This order was cancelled.</small>}</div><div className="order-meta"><b>{money(o.total)}</b><span className="status-pill">{statusLabel(o.status)}</span></div></article>}) : <p className="shop-status">Your placed orders will appear here.</p>}</div>}
