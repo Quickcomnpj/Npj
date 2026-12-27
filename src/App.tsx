@@ -456,7 +456,7 @@ export default function App() {
     if (authMode === "signup" && !result.data.session) { setAuthMessage("Check your email to confirm your account, then sign in."); return; }
     if (authMode === "signin" && result.data.user) {
       setUserId(result.data.user.id);
-      setUserEmail(result.data.user.email ?? email);
+      setUserEmail(result.data.user.email ?? result.data.user.phone ?? email);
       const [{data:profile,error:profileError},{data:roleRows,error:rolesError}] = await Promise.all([
         supabase.from("profiles").select("role").eq("id",result.data.user.id).maybeSingle(),
         supabase.from("user_app_roles").select("role").eq("user_id",result.data.user.id)
@@ -474,9 +474,60 @@ export default function App() {
     setPassword("");
   }
 
+  function normaliseNepalPhone(value:string) {
+    const digits = value.replace(/\D/g,"");
+    if (digits.startsWith("977")) return "+" + digits;
+    if (digits.length === 10) return "+977" + digits;
+    return "+" + digits;
+  }
+
+  async function sendPhoneOtp() {
+    if (!supabase) { setAuthMessage("Sign-in is temporarily unavailable."); return; }
+    const phone = normaliseNepalPhone(phoneNumber);
+    if (!/^\+9779\d{9}$/.test(phone)) { setAuthMessage("Enter a valid 10-digit Nepal mobile number."); return; }
+    setPhoneBusy(true);
+    setAuthMessage("Sending verification code…");
+    const result = userId
+      ? await supabase.auth.updateUser({phone})
+      : await supabase.auth.signInWithOtp({phone,options:{data:{full_name:fullName.trim()}}});
+    setPhoneBusy(false);
+    if (result.error) { setAuthMessage(result.error.message); return; }
+    setPhoneNumber(phone);
+    setPhoneOtpPurpose(userId ? "link" : "signin");
+    setPhoneOtpSent(true);
+    setAuthMessage(userId ? "Code sent. Enter it to link this number to your existing account." : "Verification code sent. Enter the 6-digit code below.");
+  }
+
+  async function verifyPhoneOtp(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase) return;
+    const phone = normaliseNepalPhone(phoneNumber);
+    if (!/^\d{6}$/.test(phoneOtp.trim())) { setAuthMessage("Enter the 6-digit verification code."); return; }
+    setPhoneBusy(true);
+    setAuthMessage("Verifying code…");
+    const result = await supabase.auth.verifyOtp({phone,token:phoneOtp.trim(),type:phoneOtpPurpose === "link" ? "phone_change" : "sms"});
+    setPhoneBusy(false);
+    if (result.error) { setAuthMessage(result.error.message); return; }
+    if (phoneOtpPurpose === "link" && result.data.user) {
+      const {error} = await supabase.from("profiles").update({phone}).eq("id",result.data.user.id);
+      setAuthMessage(error ? "Number verified, but profile contact could not be updated: " + error.message : "Mobile number verified and linked to your existing account.");
+      await supabase.auth.refreshSession();
+      setUserPhone(phone);
+    } else {
+      setAuthMessage("Mobile number verified. You are signed in.");
+      setAuthOpen(false);
+      setUserId(result.data.user?.id ?? null);
+      setUserEmail(result.data.user?.email ?? result.data.user?.phone ?? phone);
+      setUserPhone(result.data.user?.phone ?? phone);
+      setRecipientName(String(result.data.user?.user_metadata?.full_name ?? ""));
+    }
+    setPhoneOtp("");
+    setPhoneOtpSent(false);
+  }
+
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
-    setUserEmail(null); setUserId(null); setShop(null); setCustomerOrders([]); setSellerOrders([]);
+    setUserEmail(null); setUserPhone(null); setUserId(null); setShop(null); setCustomerOrders([]); setSellerOrders([]);
   }
 
   async function saveSellerProfile(e:FormEvent<HTMLFormElement>) {
