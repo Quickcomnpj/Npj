@@ -48,6 +48,9 @@ const customerOrderSteps = ["placed","accepted","preparing","ready_for_pickup","
 export default function App() {
   const [category,setCategory] = useState("All");
   const [search,setSearch] = useState("");
+  const [sortBy,setSortBy] = useState("recommended");
+  const [priceFilter,setPriceFilter] = useState("all");
+  const [shopFilter,setShopFilter] = useState("all");
   const [cart,setCart] = useState<Record<string,number>>({});
   const [liveProducts,setLiveProducts] = useState<Product[] | null>(null);
   const [catalogMessage,setCatalogMessage] = useState("Demo catalogue · real inventory appears when approved shops add products");
@@ -533,7 +536,12 @@ export default function App() {
   }
 
   const catalogue = liveProducts ?? demoProducts;
-  const shown = useMemo(() => catalogue.filter(p => (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.toLowerCase())),[catalogue,category,search]);
+  const shopOptions = useMemo(() => Array.from(new Set(catalogue.map(p=>p.shop))).sort((a,b)=>a.localeCompare(b)),[catalogue]);
+  const shown = useMemo(() => {
+    const maxPrice = priceFilter === "all" ? Infinity : Number(priceFilter);
+    const filtered = catalogue.filter(p => (category === "All" || p.category === category) && p.name.toLowerCase().includes(search.trim().toLowerCase()) && p.price <= maxPrice && (shopFilter === "all" || p.shop === shopFilter));
+    return [...filtered].sort((a,b)=>sortBy === "price-low" ? a.price-b.price : sortBy === "price-high" ? b.price-a.price : sortBy === "name" ? a.name.localeCompare(b.name) : 0);
+  },[catalogue,category,search,priceFilter,shopFilter,sortBy]);
   const cartItems = catalogue.filter(p => (cart[String(p.id)] || 0) > 0);
   const count = Object.values(cart).reduce((a,b) => a+b,0);
   const total = cartItems.reduce((sum,p) => sum + p.price * (cart[String(p.id)] || 0),0);
@@ -599,6 +607,13 @@ export default function App() {
       <section id="products" className="catalog">
         <div className="eyebrow">A LITTLE BIT OF EVERYTHING</div><h2>What do you need today?</h2><p>Everyday essentials from shops around Nepalgunj.</p><p className="catalog-status">{catalogMessage}</p>
         <nav>{categories.map(c=><button className={category===c?"selected":""} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</nav>
+        <div className="catalog-filters" style={{display:"flex",flexWrap:"wrap",gap:"10px",alignItems:"center",margin:"16px 0"}}>
+          <label style={{fontSize:"13px",fontWeight:600}}>Sort by <select value={sortBy} onChange={e=>setSortBy(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="recommended">Recommended</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
+          <label style={{fontSize:"13px",fontWeight:600}}>Price <select value={priceFilter} onChange={e=>setPriceFilter(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="all">Any price</option><option value="50">Under Rs. 50</option><option value="100">Under Rs. 100</option><option value="250">Under Rs. 250</option><option value="500">Under Rs. 500</option></select></label>
+          <label style={{fontSize:"13px",fontWeight:600}}>Shop <select value={shopFilter} onChange={e=>setShopFilter(e.target.value)} style={{marginLeft:"6px",padding:"10px",border:"1px solid #d5dce3",borderRadius:"9px"}}><option value="all">All shops</option>{shopOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+          <button className="outline-action" onClick={()=>{setSearch("");setCategory("All");setSortBy("recommended");setPriceFilter("all");setShopFilter("all");}}>Clear filters</button>
+          <span style={{fontSize:"13px",color:"#68727d"}}>{shown.length} product{shown.length===1?"":"s"} found</span>
+        </div>
         <div className="grid">{shown.map(p=><article key={p.id}><div className="visual">{p.imageUrl ? <img src={p.imageUrl} alt={p.name}/> : <span>{p.emoji}</span>}<small>LOCAL PICK</small></div><div className="info"><label>{p.shop}</label><h3>{p.name}</h3><p>{p.unit}</p><footer><b>{money(p.price)}</b>{cart[String(p.id)]?<div className="qty"><button onClick={()=>add(p,-1)}>−</button>{cart[String(p.id)]}<button onClick={()=>add(p,1)}>+</button></div>:<button className="add" onClick={()=>add(p,1)}>ADD +</button>}</footer></div></article>)}</div>
         {!shown.length && <p>No matching products. Try another search.</p>}
       </section>
