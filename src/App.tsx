@@ -50,6 +50,13 @@ const categoryUnits: Record<string,string[]> = {
 const unitsFor = (category:string,current:string) => Array.from(new Set([...(categoryUnits[category] || categoryUnits.Other), ...(current ? [current] : [])]));
 const money = (value: number) => `Rs. ${Number(value || 0).toLocaleString("en-IN")}`;
 const statusLabel = (value: string) => value.replaceAll("_"," ");
+const distanceFromNepalgunjKm = (latitude: number, longitude: number) => {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const dLat = radians(latitude - 28.0589);
+  const dLon = radians(longitude - 81.6258);
+  const a = Math.sin(dLat/2)**2 + Math.cos(radians(28.0589))*Math.cos(radians(latitude))*Math.sin(dLon/2)**2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+};
 const customerOrderSteps = ["placed","accepted","preparing","ready_for_pickup","picked_up","delivered"];
 
 function DeliveryMap({latitude,longitude,destination,label}:{latitude:number;longitude:number;destination?:string;label:string}) {
@@ -990,10 +997,19 @@ export default function App() {
     if (!supabase || !userId) { setCheckoutMessage("Please sign in before placing an order."); return; }
     if (!cartItems.length || cartItems.some(p => !p.shopId)) { setCheckoutMessage("These are preview products. Checkout opens when a local shop publishes live inventory."); return; }
     if (new Set(cartItems.map(p=>p.shopId)).size !== 1) { setCheckoutMessage("Please place separate orders for each shop."); return; }
+    if (deliveryMode !== "customer_pickup") {
+      const latitude = selectedDeliveryAddress?.latitude;
+      const longitude = selectedDeliveryAddress?.longitude;
+      if (latitude == null || longitude == null) { setCheckoutMessage("Please choose your delivery address and capture its GPS pin to check the 10 km service area."); return; }
+      const distance = distanceFromNepalgunjKm(latitude, longitude);
+      if (distance > 10) { setCheckoutMessage(`This address is ${distance.toFixed(1)} km from Nepalgunj city centre and outside our 10 km delivery area. You can choose customer pickup instead.`); return; }
+    }
     setPlacingOrder(true); setCheckoutMessage("Checking stock and placing your order…");
     const {data,error} = await supabase.rpc("place_marketplace_order",{
       p_items:cartItems.map(p=>({product_id:String(p.id),quantity:cart[String(p.id)]})),
-      p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode,p_payment_method:checkoutPaymentMethod
+      p_recipient_name:recipientName,p_phone:deliveryPhone,p_address_line:addressLine,p_area:area,p_landmark:landmark || null,p_delivery_mode:deliveryMode,p_payment_method:checkoutPaymentMethod,
+      p_latitude:deliveryMode === "customer_pickup" ? null : selectedDeliveryAddress?.latitude ?? null,
+      p_longitude:deliveryMode === "customer_pickup" ? null : selectedDeliveryAddress?.longitude ?? null
     });
     setPlacingOrder(false);
     if (error) { setCheckoutMessage(error.message); return; }
@@ -1080,6 +1096,7 @@ export default function App() {
         {cartItems.length ? <><div className="checkout-lines">{cartItems.map(p=><div className="checkout-line" key={p.id}><span>{p.name} <small>× {cart[String(p.id)]}</small></span><b>{money(p.price*cart[String(p.id)])}</b><button onClick={()=>add(p,-cart[String(p.id)])}>Remove</button></div>)}</div><div className="checkout-total"><span>Subtotal</span><b>{money(total)}</b></div>
           {!userEmail ? <button className="auth-submit" onClick={()=>{setAuthMode("signin");setAuthOpen(true);setCheckoutMessage("Sign in to continue checkout.");}}>Sign in to checkout</button> : cartItems.some(p=>!p.shopId) ? <p className="shop-status">Preview catalogue only. Checkout will activate when a Nepalgunj shop publishes live stock.</p> : <form className="checkout-form" onSubmit={placeOrder}>
             <h3>Delivery details</h3><button type="button" className="location-checkout-trigger" onClick={()=>setLocationOpen(true)}><MapPin size={17}/><span><b>{selectedDeliveryAddress?.label || "Choose delivery address"}</b><small>{addressLine ? `${addressLine}, ${area}` : "Use GPS or select a saved address"}</small></span><span>Change</span></button><input required value={recipientName} onChange={e=>{setRecipientName(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Recipient name"/><input required value={deliveryPhone} onChange={e=>{setDeliveryPhone(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Phone number"/><input required value={addressLine} onChange={e=>{setAddressLine(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="House, street and tole"/><div className="seller-fields"><input value={area} onChange={e=>{setArea(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Area / neighbourhood"/><input value={landmark} onChange={e=>{setLandmark(e.target.value);setSelectedDeliveryAddress(null);}} placeholder="Landmark (optional)"/></div>
+            {deliveryMode !== "customer_pickup" && <p className="shop-status">{selectedDeliveryAddress?.latitude != null && selectedDeliveryAddress?.longitude != null ? (()=>{const distance=distanceFromNepalgunjKm(selectedDeliveryAddress.latitude!,selectedDeliveryAddress.longitude!);return distance<=10?`✓ ${distance.toFixed(1)} km from Nepalgunj centre · within the 10 km delivery area.`:`Outside the 10 km delivery area (${distance.toFixed(1)} km from Nepalgunj centre). Choose pickup or another address.`;})() : "Delivery is available within 10 km of Nepalgunj city centre. Capture a GPS pin to check your address."}</p>}
             <label className="field-label">Delivery option</label><select value={deliveryMode} onChange={e=>setDeliveryMode(e.target.value)}><option value="platform_rider">Click2Have rider (availability to be confirmed)</option><option value="shop_delivery">Shopkeeper delivery</option><option value="customer_pickup">Pick up from shop</option></select>
             <label className="field-label">Payment method</label><select value={checkoutPaymentMethod} onChange={e=>setCheckoutPaymentMethod(e.target.value as "cash_on_delivery"|"wallet")}><option value="cash_on_delivery">Cash on delivery</option><option value="wallet">Click2Have Money Wallet · Balance {money(walletBalance)}</option></select>
             <p className="shop-status">This order goes to one local shop. For shop delivery paid by cash on delivery, the seller confirms the delivery fee when accepting your order. Wallet orders currently have no additional delivery fee.</p><button className="auth-submit" disabled={placingOrder}>{placingOrder?"Placing order…":"Place order · "+money(total)}</button>
