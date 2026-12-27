@@ -93,6 +93,10 @@ export default function App() {
   const [userPhone,setUserPhone] = useState<string|null>(null);
   const [userEmail,setUserEmail] = useState<string|null>(null);
   const [userId,setUserId] = useState<string|null>(null);
+  const [profileFullName,setProfileFullName] = useState("");
+  const [profilePhone,setProfilePhone] = useState("");
+  const [profileMessage,setProfileMessage] = useState("");
+  const [profileSaving,setProfileSaving] = useState(false);
   const [shop,setShop] = useState<any>(null);
   const [shopName,setShopName] = useState("");
   const [shopPhone,setShopPhone] = useState("");
@@ -222,6 +226,20 @@ export default function App() {
     });
     return () => subscription.unsubscribe();
   },[]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      if (!supabase || !userId) { setProfileFullName(""); setProfilePhone(""); return; }
+      const {data,error} = await supabase.from("profiles").select("full_name,phone").eq("id",userId).maybeSingle();
+      if (!active) return;
+      if (error) { setProfileMessage("Could not load profile: " + error.message); return; }
+      setProfileFullName(data?.full_name || "");
+      setProfilePhone(data?.phone || "");
+    }
+    void loadProfile();
+    return () => { active = false; };
+  },[userId]);
 
   useEffect(() => {
     let active = true;
@@ -489,6 +507,18 @@ export default function App() {
       if (!sellerError) setSellerOrders((sellerData || []) as unknown as Order[]);
       else setOrderMessage(sellerError.message);
     }
+  }
+
+  async function saveProfile(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !userId) return;
+    if (!profileFullName.trim()) { setProfileMessage("Please enter your full name."); return; }
+    setProfileSaving(true); setProfileMessage("Saving profile…");
+    const {error} = await supabase.from("profiles").update({full_name:profileFullName.trim()}).eq("id",userId);
+    setProfileSaving(false);
+    if (error) { setProfileMessage("Could not save profile: " + error.message); return; }
+    setRecipientName(profileFullName.trim());
+    setProfileMessage("Profile updated successfully.");
   }
 
   async function refreshWallet() {
@@ -1082,7 +1112,8 @@ export default function App() {
 
       {userEmail && <section className="account-panel">
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
-        <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>{(adminMessage.startsWith("Account access lookup failed:") || adminMessage.startsWith("Admin access active. Shop list could not load:")) && <p className="auth-message">{adminMessage}</p>}{!userPhone && <div className="phone-link-panel"><b>Link your mobile number</b><p>Verify a phone number once to sign in with OTP while keeping this account and its dashboard access.</p><form onSubmit={phoneOtpSent && phoneOtpPurpose==="link" ? verifyPhoneOtp : (e)=>{e.preventDefault();void sendPhoneOtp();}}><input required type="tel" inputMode="tel" value={phoneNumber} disabled={phoneOtpSent && phoneOtpPurpose==="link"} onChange={e=>setPhoneNumber(e.target.value)} placeholder="Nepal mobile number (96/97/98XXXXXXXX)"/>{phoneOtpSent && phoneOtpPurpose==="link" && <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneOtp} onChange={e=>setPhoneOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Enter 6-digit OTP"/>}<button className="outline-action" type="submit" disabled={phoneBusy}>{phoneBusy?"Please wait…":phoneOtpSent && phoneOtpPurpose==="link"?"Verify mobile number":"Send verification OTP"}</button></form>{authMessage && phoneOtpPurpose==="link" && <p className="auth-message">{authMessage}</p>}</div>}{userPhone && <p className="shop-status">Verified mobile number: <strong>{userPhone}</strong></p>}
+        <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>
+        <section className="profile-card"><div className="inventory-heading"><div><div className="eyebrow">YOUR DETAILS</div><h3>My Profile</h3></div></div><form className="seller-form" onSubmit={saveProfile}><label>Full name<input required value={profileFullName} onChange={e=>setProfileFullName(e.target.value)} placeholder="Enter your full name"/></label><label>Email address<input value={userEmail || ""} readOnly aria-label="Email address"/></label><label>Mobile number<input value={profilePhone || userPhone || "Not linked yet"} readOnly aria-label="Mobile number"/></label><button className="outline-action" type="submit" disabled={profileSaving}>{profileSaving?"Saving…":"Save profile"}</button></form>{profileMessage && <p className="auth-message">{profileMessage}</p>}</section>{(adminMessage.startsWith("Account access lookup failed:") || adminMessage.startsWith("Admin access active. Shop list could not load:")) && <p className="auth-message">{adminMessage}</p>}{!userPhone && <div className="phone-link-panel"><b>Link your mobile number</b><p>Verify a phone number once to sign in with OTP while keeping this account and its dashboard access.</p><form onSubmit={phoneOtpSent && phoneOtpPurpose==="link" ? verifyPhoneOtp : (e)=>{e.preventDefault();void sendPhoneOtp();}}><input required type="tel" inputMode="tel" value={phoneNumber} disabled={phoneOtpSent && phoneOtpPurpose==="link"} onChange={e=>setPhoneNumber(e.target.value)} placeholder="Nepal mobile number (96/97/98XXXXXXXX)"/>{phoneOtpSent && phoneOtpPurpose==="link" && <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneOtp} onChange={e=>setPhoneOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Enter 6-digit OTP"/>}<button className="outline-action" type="submit" disabled={phoneBusy}>{phoneBusy?"Please wait…":phoneOtpSent && phoneOtpPurpose==="link"?"Verify mobile number":"Send verification OTP"}</button></form>{authMessage && phoneOtpPurpose==="link" && <p className="auth-message">{authMessage}</p>}</div>}{userPhone && <p className="shop-status">Verified mobile number: <strong>{userPhone}</strong></p>}
         {availableRoles.length > 1 && <div className="inventory-actions">{availableRoles.map(role=><button key={role} className={appRole===role?"auth-submit":"outline-action"} onClick={()=>setAppRole(role)}>{role==="admin"?"Admin dashboard":role==="rider"?"Rider dashboard":role==="seller"?"Seller dashboard":"Customer view"}</button>)}</div>}
         {appRole==="customer" && <section className="wallet-section">
           <div className="wallet-section-heading"><div><div className="eyebrow">YOUR MONEY, YOUR WAY</div><h2>Click2Have Wallet</h2><p>Quick, simple and secure payments for your everyday orders.</p></div><button className="outline-action" onClick={()=>void refreshWallet()}>↻ Refresh</button></div>
