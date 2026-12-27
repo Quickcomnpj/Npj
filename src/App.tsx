@@ -4,7 +4,8 @@ import { ArrowRight, Bike, MapPin, Search, ShoppingCart, Store, Clock3, PackageC
 import { supabase } from "./lib/supabase";
 
 type Product = { id: string | number; name: string; price: number; unit: string; category: string; emoji: string; imageUrl?: string | null; shop: string; shopId: string | null; shopDelivery: boolean };
-type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
+type SellerProduct = { id: string; name: string; price: number; unit: string; stock_quantity: number; is_available: boolean; image_url: string | null; category_id: string | null; catalog_product_id?: string | null; categories?: { name: string } | null };
+type MasterProduct = { id: string; name: string; unit: string; image_url: string | null; category_id: string | null; categories?: { name: string } | null };
 type AdminShop = { id: string; name: string; phone: string; address: string; area: string; description?: string | null; status: string; created_at: string; owner_id: string };
 type RiderProfile = { id: string; full_name: string | null; phone: string | null; role: string };
 type DeliveryAdminOrder = { id: string; order_number: number; status: string; delivery_mode: string; total: number; shops?: { name: string } | null; customer_addresses?: { recipient_name: string; phone: string; address_line: string; area: string; landmark?: string | null } | null; delivery_assignments?: { rider_id: string | null; picked_up_at: string | null; delivered_at: string | null }[] };
@@ -50,6 +51,13 @@ export default function App() {
   const [productStock,setProductStock] = useState("0");
   const [productCategory,setProductCategory] = useState("Groceries");
   const [productImageUrl,setProductImageUrl] = useState("");
+  const [masterProducts,setMasterProducts] = useState<MasterProduct[]>([]);
+  const [selectedCatalogProductId,setSelectedCatalogProductId] = useState("");
+  const [masterProductName,setMasterProductName] = useState("");
+  const [masterProductUnit,setMasterProductUnit] = useState("1 piece");
+  const [masterProductCategory,setMasterProductCategory] = useState("Groceries");
+  const [masterProductImage,setMasterProductImage] = useState("");
+  const [masterProductDescription,setMasterProductDescription] = useState("");
   const [sellerProducts,setSellerProducts] = useState<SellerProduct[]>([]);
   const [editingProductId,setEditingProductId] = useState<string|null>(null);
   const [editProductName,setEditProductName] = useState("");
@@ -360,6 +368,28 @@ export default function App() {
     setShop(data); setAvailableRoles(current => current.includes("seller") ? current : [...current, "seller"]); setAppRole("seller"); setShopMessage("Application submitted. Your shop is pending admin approval.");
   }
 
+  async function refreshMasterProducts() {
+    if (!supabase) return;
+    const query = supabase.from("catalog_products").select("id,name,unit,image_url,category_id,categories(name),active").order("name");
+    const {data,error} = appRole === "admin" ? await query : await query.eq("active",true);
+    if (error) { setProductMessage(error.message); return; }
+    setMasterProducts((data || []) as unknown as MasterProduct[]);
+  }
+
+  useEffect(() => { if (appRole === "admin" || appRole === "seller") void refreshMasterProducts(); },[appRole]);
+
+  async function addMasterProduct(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || appRole !== "admin") return;
+    const {data:cat,error:categoryError} = await supabase.from("categories").select("id").eq("name",masterProductCategory).maybeSingle();
+    if (categoryError) { setAdminMessage(categoryError.message); return; }
+    const {error} = await supabase.from("catalog_products").insert({name:masterProductName.trim(),unit:masterProductUnit.trim(),category_id:cat?.id ?? null,image_url:masterProductImage.trim() || null,description:masterProductDescription.trim() || null});
+    if (error) { setAdminMessage(error.message); return; }
+    setMasterProductName(""); setMasterProductUnit("1 piece"); setMasterProductImage(""); setMasterProductDescription("");
+    setAdminMessage("Master catalogue product added.");
+    await refreshMasterProducts();
+  }
+
   async function refreshSellerProducts() {
     if (!supabase || !shop?.id) return;
     const {data,error} = await supabase.from("products").select("id,name,price,unit,stock_quantity,is_available,image_url,category_id,categories(name)").eq("shop_id",shop.id).order("created_at",{ascending:false});
@@ -374,10 +404,11 @@ export default function App() {
     if (!supabase || !shop) return;
     const {data:cat,error:categoryError} = await supabase.from("categories").select("id").eq("name",productCategory).maybeSingle();
     if (categoryError) { setProductMessage(categoryError.message); return; }
-    const {error} = await supabase.from("products").insert({shop_id:shop.id,name:productName.trim(),price:Number(productPrice),unit:productUnit.trim(),stock_quantity:Number(productStock),category_id:cat?.id ?? null,image_url:productImageUrl.trim() || null,is_available:Number(productStock)>0});
+    const master = masterProducts.find(item=>item.id===selectedCatalogProductId);
+    const {error} = await supabase.from("products").insert({shop_id:shop.id,catalog_product_id:master?.id ?? null,name:productName.trim(),price:Number(productPrice),unit:productUnit.trim(),stock_quantity:Number(productStock),category_id:cat?.id ?? master?.category_id ?? null,image_url:productImageUrl.trim() || master?.image_url || null,is_available:Number(productStock)>0});
     if (error) { setProductMessage(error.message); return; }
     setProductMessage("Product saved to your inventory.");
-    setProductName(""); setProductPrice(""); setProductStock("0"); setProductImageUrl("");
+    setProductName(""); setProductPrice(""); setProductStock("0"); setProductImageUrl(""); setSelectedCatalogProductId("");
     await refreshSellerProducts();
   }
 
@@ -488,6 +519,19 @@ export default function App() {
 
       {userEmail && appRole === "admin" && <section className="admin-panel">
         <div className="admin-head"><div><div className="eyebrow">CLICK2HAVE OPERATIONS</div><h2>Admin dashboard</h2><p>Review local shop applications and manage shop access.</p></div><button className="outline-action" onClick={()=>void refreshAdminShops()} disabled={adminLoading}>{adminLoading?"Refreshing…":"Refresh shops"}</button></div>
+        <div className="orders-block rider-admin">
+          <h3>Shared master product catalogue</h3>
+          <p className="shop-status">Add a product once here. Sellers can then add it to their own shop and set their own price and stock.</p>
+          <form className="seller-form" onSubmit={addMasterProduct}>
+            <input required value={masterProductName} onChange={e=>setMasterProductName(e.target.value)} placeholder="Master product name"/>
+            <div className="seller-fields"><input required value={masterProductUnit} onChange={e=>setMasterProductUnit(e.target.value)} placeholder="Default unit, e.g. 1 kg"/><select value={masterProductCategory} onChange={e=>setMasterProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select></div>
+            <input type="url" value={masterProductImage} onChange={e=>setMasterProductImage(e.target.value)} placeholder="Product picture URL (can be added later)"/>
+            <textarea value={masterProductDescription} onChange={e=>setMasterProductDescription(e.target.value)} placeholder="Description (optional)"/>
+            <button className="auth-submit">Add to master catalogue</button>
+          </form>
+          <div className="inventory-heading"><h3>Catalogue products ({masterProducts.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshMasterProducts()}>Refresh catalogue</button></div>
+          {masterProducts.length ? masterProducts.map(item=><article className="inventory-card" key={item.id}><div className="inventory-product">{item.image_url ? <img src={item.image_url} alt={item.name} style={{width:56,height:56,objectFit:"cover",borderRadius:10}}/> : <span>🛍️</span>}<div><b>{item.name}</b><small>{item.categories?.name || "Other"} · {item.unit}</small></div></div></article>) : <p className="shop-status">No master products yet. Add the first product above.</p>}
+        </div>
         <div className="admin-stats"><div><b>{adminShops.filter(s=>s.status==="pending").length}</b><span>Pending review</span></div><div><b>{adminShops.filter(s=>s.status==="approved").length}</b><span>Approved shops</span></div><div><b>{adminShops.filter(s=>s.status==="rejected").length}</b><span>Rejected shops</span></div></div>
         <div className="admin-shop-list">{adminShops.length ? adminShops.map(item=><article className="admin-shop-card" key={item.id}><div><div className="admin-shop-title"><b>{item.name}</b><span className={"admin-status "+item.status}>{item.status}</span></div><p>{item.address}, {item.area}</p><p>{item.phone}</p>{item.description && <small>{item.description}</small>}<small>Applied {new Date(item.created_at).toLocaleDateString()}</small></div><div className="admin-actions">{item.status!=="approved" && <button onClick={()=>void moderateShop(item.id,"approved")}>Approve</button>}{item.status!=="rejected" && <button className="reject" onClick={()=>void moderateShop(item.id,"rejected")}>Reject</button>}{item.status==="approved" && <button className="reject" onClick={()=>void moderateShop(item.id,"suspended")}>Suspend</button>}</div></article>) : <p className="shop-status">No shop applications yet.</p>}</div>
         
@@ -543,7 +587,12 @@ export default function App() {
         <div className="eyebrow">SELLER CENTRE</div><h2>{shop?"Your shop":"Register your Nepalgunj shop"}</h2><p>Shop applications are reviewed before products become visible to customers.</p>
         {!shop ? <form className="seller-form" onSubmit={createShop}><input required value={shopName} onChange={e=>setShopName(e.target.value)} placeholder="Shop name"/><input required value={shopPhone} onChange={e=>setShopPhone(e.target.value)} placeholder="Shop phone number"/><input required value={shopAddress} onChange={e=>setShopAddress(e.target.value)} placeholder="Full shop address in Nepalgunj"/><textarea value={shopDescription} onChange={e=>setShopDescription(e.target.value)} placeholder="What does your shop sell?"/><button className="auth-submit">Submit shop for approval</button></form> : <>
           <p className="shop-status">Application status: <strong>{shop.status}</strong></p>
-          {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3><input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><div className="seller-fields"><select value={productCategory} onChange={e=>setProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/></div><input type="url" value={productImageUrl} onChange={e=>setProductImageUrl(e.target.value)} placeholder="Product image URL (optional)"/><button className="auth-submit">Save product</button></form>
+          {shop.status==="approved" ? <><form className="seller-form" onSubmit={addProduct}><h3>Add inventory</h3>
+            <select value={selectedCatalogProductId} onChange={e=>{const id=e.target.value;const item=masterProducts.find(p=>p.id===id);setSelectedCatalogProductId(id);if(item){setProductName(item.name);setProductUnit(item.unit);setProductCategory(item.categories?.name || "Other");setProductImageUrl(item.image_url || "");}}}>
+              <option value="">Choose from shared catalogue (optional)</option>
+              {masterProducts.map(item=><option key={item.id} value={item.id}>{item.name} · {item.unit}</option>)}
+            </select>
+            <input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={productPrice} onChange={e=>setProductPrice(e.target.value)} placeholder="Price (Rs.)"/><input required value={productUnit} onChange={e=>setProductUnit(e.target.value)} placeholder="Unit e.g. 1 kg"/></div><div className="seller-fields"><select value={productCategory} onChange={e=>setProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select><input required type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)} placeholder="Stock quantity"/></div><input type="url" value={productImageUrl} onChange={e=>setProductImageUrl(e.target.value)} placeholder="Product image URL (optional)"/><button className="auth-submit">Save product</button></form>
             <div className="inventory-block"><div className="inventory-heading"><h3>Your products ({sellerProducts.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshSellerProducts()}>Refresh inventory</button></div>{sellerProducts.length ? sellerProducts.map(product=><article className="inventory-card" key={product.id}>{editingProductId===product.id ? <form className="inventory-edit" onSubmit={saveProductEdit}><input required value={editProductName} onChange={e=>setEditProductName(e.target.value)} placeholder="Product name"/><div className="seller-fields"><input required type="number" min="0.01" step="0.01" value={editProductPrice} onChange={e=>setEditProductPrice(e.target.value)}/><input required value={editProductUnit} onChange={e=>setEditProductUnit(e.target.value)}/></div><div className="seller-fields"><select value={editProductCategory} onChange={e=>setEditProductCategory(e.target.value)}>{categories.filter(c=>c!=="All").map(c=><option key={c}>{c}</option>)}</select><input required type="number" min="0" step="1" value={editProductStock} onChange={e=>setEditProductStock(e.target.value)}/></div><input type="url" value={editProductImageUrl} onChange={e=>setEditProductImageUrl(e.target.value)} placeholder="Product image URL (optional)"/><div className="inventory-actions"><button className="auth-submit">Save changes</button><button type="button" className="outline-action" onClick={()=>setEditingProductId(null)}>Cancel</button></div></form> : <><div className="inventory-product"><div><b>{product.name}</b><span>{money(product.price)} · {product.unit} · {product.categories?.name || "Other"}</span><small>Stock: {product.stock_quantity} · {product.is_available && product.stock_quantity>0 ? "Available to customers" : "Hidden from customers"}</small></div><div className="inventory-actions"><button type="button" className="outline-action" onClick={()=>beginEditProduct(product)}>Edit</button><button type="button" className="outline-action danger-action" onClick={()=>void deleteProduct(product.id)}>Delete</button></div></div></>}</article>) : <p className="shop-status">No products yet. Add your first product above.</p>}</div>
             <div className="orders-block"><div className="inventory-heading"><h3>Incoming orders ({sellerOrders.length})</h3><button type="button" className="outline-action" onClick={()=>void refreshOrders()}>Refresh orders</button></div><input type="search" value={sellerOrderSearch} onChange={e=>setSellerOrderSearch(e.target.value)} placeholder="Search order number, customer, phone, product or status..." aria-label="Search incoming seller orders" style={{width:"100%",maxWidth:"520px",margin:"8px 0 14px",padding:"12px",border:"1px solid #d5dce3",borderRadius:"10px",fontSize:"14px"}}/>{sellerOrders.length ? sellerOrders.filter(o=>{const q=sellerOrderSearch.trim().toLowerCase();if(!q)return true;const address=o.customer_addresses;const haystack=[o.order_number,o.status,statusLabel(o.status),o.delivery_mode,statusLabel(o.delivery_mode),address?.recipient_name,address?.phone,address?.address_line,address?.area,address?.landmark,...(o.order_items||[]).map(i=>i.product_name_snapshot)].join(" ").toLowerCase();return haystack.includes(q);}).map(o=><article className="order-card seller-order" key={o.id}><div><b>Order #{o.order_number} · {money(o.total)}</b><span>{new Date(o.created_at).toLocaleString()} · {statusLabel(o.delivery_mode)}</span><small>{(o.order_items||[]).map(i=>`${i.product_name_snapshot} × ${i.quantity}`).join(" · ")}</small>{o.customer_addresses && <small>Deliver to: {o.customer_addresses.recipient_name}, {o.customer_addresses.phone}, {o.customer_addresses.address_line}, {o.customer_addresses.area}{o.customer_addresses.landmark ? ` · ${o.customer_addresses.landmark}` : ""}</small>}</div><div className="seller-order-actions"><span className="status-pill">{statusLabel(o.status)}</span>{o.status==="placed" && <button onClick={()=>updateSellerOrder(o.id,"accepted")}>Accept order</button>}{o.status==="accepted" && <button onClick={()=>updateSellerOrder(o.id,"preparing")}>Start preparing</button>}{o.status==="preparing" && <button onClick={()=>updateSellerOrder(o.id,"ready_for_pickup")}>Ready for pickup</button>}{o.status==="ready_for_pickup" && o.delivery_mode==="shop_delivery" && <button onClick={()=>updateSellerOrder(o.id,"delivered")}>Mark delivered</button>}{o.status==="ready_for_pickup" && o.delivery_mode==="customer_pickup" && <button onClick={()=>updateSellerOrder(o.id,"picked_up","paid")}>Confirm pickup & cash received</button>}</div></article>) : <p className="shop-status">New customer orders will appear here.</p>}{sellerOrders.length>0 && sellerOrders.filter(o=>{const q=sellerOrderSearch.trim().toLowerCase();if(!q)return true;const a=o.customer_addresses;return [o.order_number,o.status,statusLabel(o.status),o.delivery_mode,statusLabel(o.delivery_mode),a?.recipient_name,a?.phone,a?.address_line,a?.area,a?.landmark,...(o.order_items||[]).map(i=>i.product_name_snapshot)].join(" ").toLowerCase().includes(q);}).length===0 && <p className="shop-status">No orders match “{sellerOrderSearch}”.</p>}</div>
           </> : <p>You can add products and receive orders after approval.</p>}
