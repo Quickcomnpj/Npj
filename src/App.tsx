@@ -421,6 +421,11 @@ export default function App() {
           <p className="shop-status">Rs. 30 is accrued for each completed platform-rider delivery. Mark a commission paid only after you have transferred the money to that rider.</p>
           {riderPayoutRows.length ? riderPayoutRows.map(item=><article className="order-card" key={item.id}><div><b>Order #{item.orders?.order_number ?? "—"} · {money(item.commission_amount || 0)} commission</b><span>{riderProfiles.find(profile=>profile.id===item.rider_id)?.full_name || "Rider account"} · {item.orders?.status || "completed"}</span><small>{item.commission_paid_at ? "Paid: "+new Date(item.commission_paid_at).toLocaleString() : "Unpaid commission"}</small></div><div className="seller-order-actions">{item.commission_paid_at ? <span className="status-pill">Paid</span> : <button onClick={()=>void markRiderCommissionPaid(item.id)}>Mark commission paid</button>}</div></article>) : <p className="shop-status">Completed rider deliveries will appear here.</p>}
         </div>
+        <div className="orders-block rider-admin">
+          <h3>Rider commission & payouts</h3>
+          <p className="shop-status">Rs. 30 is accrued for each completed platform-rider delivery. Mark a commission paid only after you have transferred the money to that rider.</p>
+          {riderPayoutRows.length ? riderPayoutRows.map(item=><article className="order-card" key={item.id}><div><b>Order #{item.orders?.order_number ?? "—"} · {money(item.commission_amount || 0)} commission</b><span>{riderProfiles.find(profile=>profile.id===item.rider_id)?.full_name || "Rider account"} · {item.orders?.status || "completed"}</span><small>{item.commission_paid_at ? "Paid: "+new Date(item.commission_paid_at).toLocaleString() : "Unpaid commission"}</small></div><div className="seller-order-actions">{item.commission_paid_at ? <span className="status-pill">Paid</span> : <button onClick={()=>void markRiderCommissionPaid(item.id)}>Mark commission paid</button>}</div></article>) : <p className="shop-status">Completed rider deliveries will appear here.</p>}
+        </div>
         {riderMessage && <p className="auth-message">{riderMessage}</p>}
 
         {adminMessage && <p className="auth-message">{adminMessage}</p>}
