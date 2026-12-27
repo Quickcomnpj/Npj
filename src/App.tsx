@@ -1000,7 +1000,7 @@ export default function App() {
     <header>
       <a className="brand" href="/" aria-label="Click2Have home"><img src="/logo.svg" alt="Click2Have — Everything you need, just a click away" style={{width:"220px",height:"54px",objectFit:"contain",display:"block"}} /></a>
       {(!userEmail || appRole==="customer") && <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products..."/></label>}
-      {(!userEmail || appRole==="customer") && <button type="button" className="header-location" aria-label="Delivery location: Nepalgunj" onClick={()=>document.getElementById("delivery-location")?.scrollIntoView({behavior:"smooth"})}><MapPin size={19}/><span><small>Delivering to</small><strong>Nepalgunj <span className="location-chevron">⌄</span></strong></span></button>}
+      {(!userEmail || appRole==="customer") && <button type="button" className="header-location" aria-label="Delivery location: Nepalgunj" onClick={()=>setCheckoutOpen(true)}><MapPin size={19}/><span><small>Delivering to</small><strong>Nepalgunj <span className="location-chevron">⌄</span></strong></span></button>}
       {(!userEmail || appRole==="customer") && <div className="header-actions">
         <div className="header-account-wrap">
           <button className="header-account-trigger" aria-expanded={headerAccountOpen} onClick={()=>setHeaderAccountOpen(v=>!v)}><span className="account-person">♙</span><span>Account</span><span className="account-chevron">⌄</span></button>
