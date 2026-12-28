@@ -101,6 +101,7 @@ export default function App() {
   const [profileSaving,setProfileSaving] = useState(false);
   const [accountView,setAccountView] = useState<"home"|"profile"|"orders"|"addresses"|"wallet"|"gifts"|"support"|"privacy">("home");
   const [headerAccountOpen,setHeaderAccountOpen] = useState(false);
+  const [showAccountPage,setShowAccountPage] = useState(false);
   const [shop,setShop] = useState<any>(null);
   const [shopName,setShopName] = useState("");
   const [shopPhone,setShopPhone] = useState("");
@@ -1125,10 +1126,11 @@ export default function App() {
             <button type="button" onClick={()=>{setHeaderAccountOpen(false);setShowWishlist(true);document.getElementById("products")?.scrollIntoView({behavior:"smooth"});}}><Heart size={17}/> <span>Saved items ({wishlist.length})</span></button>
             {!userEmail && <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAuthMode("signin");setAuthMessage("");setAuthOpen(true);}}>↪ <span>Sign in / Create account</span></button>}
             {userEmail && <>
-              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("orders");document.getElementById("account")?.scrollIntoView({behavior:"smooth"});}}><PackageCheck size={17}/> <span>My orders</span></button>
-              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("addresses");document.getElementById("account")?.scrollIntoView({behavior:"smooth"});}}><MapPin size={17}/> <span>Saved addresses</span></button>
-              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("wallet");document.getElementById("account")?.scrollIntoView({behavior:"smooth"});}}>◉ <span>My wallet</span></button>
-              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("profile");document.getElementById("account")?.scrollIntoView({behavior:"smooth"});}}>♙ <span>Profile & settings</span></button>
+              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("home");setShowAccountPage(true);requestAnimationFrame(()=>document.getElementById("account")?.scrollIntoView({behavior:"smooth"}));}}><User size={17}/> <span>My Account</span></button>
+              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("orders");setShowAccountPage(true);requestAnimationFrame(()=>document.getElementById("account")?.scrollIntoView({behavior:"smooth"}));}}><PackageCheck size={17}/> <span>My orders</span></button>
+              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("addresses");setShowAccountPage(true);requestAnimationFrame(()=>document.getElementById("account")?.scrollIntoView({behavior:"smooth"}));}}><MapPin size={17}/> <span>Saved addresses</span></button>
+              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("wallet");setShowAccountPage(true);requestAnimationFrame(()=>document.getElementById("account")?.scrollIntoView({behavior:"smooth"}));}}>◉ <span>My wallet</span></button>
+              <button type="button" onClick={()=>{setHeaderAccountOpen(false);setAccountView("profile");setShowAccountPage(true);requestAnimationFrame(()=>document.getElementById("account")?.scrollIntoView({behavior:"smooth"}));}}>♙ <span>Profile & settings</span></button>
             </>}
           </div>}
         </div>
@@ -1255,7 +1257,7 @@ export default function App() {
 
       {(!userEmail || appRole==="customer") && <section className="seller"><div><div className="eyebrow">NEPALGUNJ, THIS IS YOUR MARKETPLACE</div><h2>Own a local shop?</h2><p>Bring your store online. Manage products, receive orders and serve more customers with Click2Have.</p></div><a href="#seller-dashboard" onClick={e=>{e.preventDefault();if(!userEmail){setAuthMode("signin");setAuthOpen(true);setAuthMessage("Sign in or create an account to register your shop.");}else{setAvailableRoles(current=>current.includes("seller")?current:[...current,"seller"]);setAppRole("seller");}}}>Become a seller <ArrowRight size={17}/></a></section>}
 
-      {userEmail && <section className="account-panel" id="account">
+      {userEmail && (appRole!=="customer" || showAccountPage) && <section className="account-panel" id="account">
         <div className="account-heading"><div><div className="eyebrow">YOUR ACCOUNT</div><h2>Welcome back</h2><p>{userEmail}</p></div><button className="outline-action" onClick={signOut}><LogOut size={15}/> Sign out</button></div>
         <p className="auth-message">Available access: {availableRoles.join(" · ")}. Active dashboard: {appRole}.</p>
         {appRole==="customer" && accountView==="home" && <div className="account-profile-banner"><button type="button" className="account-avatar" onClick={()=>setAccountView("profile")} aria-label="Edit profile">👤<span>✎</span></button><button type="button" className="account-profile-copy" onClick={()=>setAccountView("profile")}><b>My Account</b><strong>{profileFullName || "Welcome to Click2Have"}</strong><small>{userPhone || userEmail}</small><span>View and edit profile ↗</span></button><span className="account-verified">✓ Account</span></div>}
