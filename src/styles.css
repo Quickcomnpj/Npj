@@ -517,3 +517,36 @@ html,body,#root,.shell{max-width:100%;overflow-x:clip}
 .location-default-check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:#56616c}.location-form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:15px}.location-coverage-note{font-size:11px;line-height:1.5;color:#77818c;border-top:1px solid #edf0f2;padding-top:12px;margin:14px 0 0}
 .location-checkout-trigger{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border:1px solid #f2c2b2;border-radius:11px;background:#fff8f5;text-align:left;margin:8px 0 12px;color:#b94725}.location-checkout-trigger span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.location-checkout-trigger b{font-size:13px}.location-checkout-trigger small{font-size:11px;color:#66717c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.location-checkout-trigger span:last-child{font-size:11px;font-weight:700}
 @media(max-width:600px){.location-overlay{padding:8px;align-items:flex-end}.location-dialog{padding:16px;border-radius:18px;max-height:calc(100dvh - 16px)}.location-form-grid{grid-template-columns:1fr}.location-saved-card{flex-wrap:wrap}.location-saved-copy{min-width:calc(100% - 48px)}.location-saved-actions{width:100%;padding-left:46px;justify-content:flex-start}.location-dialog-head h2{font-size:20px}}
+
+
+/* Storefront polish inspired by modern quick-commerce navigation. */
+header{position:sticky;top:0;z-index:50;box-shadow:0 3px 18px #263d2e0a;gap:22px}
+.header-location{display:flex;align-items:center;gap:9px;flex-shrink:0;border:1px solid transparent;background:transparent;border-radius:10px;padding:8px 10px;color:var(--orange);text-align:left}
+.header-location:hover{background:#fff5f0;border-color:#f7ded4}
+.header-location>span{display:grid;gap:3px;min-width:0}
+.header-location small{font-size:9px;color:var(--muted)}
+.header-location strong{font-size:11px;color:var(--green);max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-actions{display:flex;align-items:center;gap:12px}
+.header-account-wrap{position:relative}
+.header-account-trigger{display:flex;align-items:center;gap:7px;border:0;background:transparent;padding:10px 8px;border-radius:9px;color:var(--green);font-weight:700;font-size:12px}
+.header-account-trigger:hover{background:#f5f4ef}
+.account-person{font-size:17px}
+.header-account-dropdown{position:absolute;right:0;top:calc(100% + 10px);width:255px;background:white;border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 18px 45px #17231d24;z-index:80}
+.account-dropdown-heading{display:grid;gap:4px;padding:12px;border-bottom:1px solid var(--line);margin-bottom:5px;overflow:hidden}
+.account-dropdown-heading b{font-size:12px;overflow-wrap:anywhere;color:var(--green)}
+.account-dropdown-heading small{font-size:10px;color:var(--muted)}
+.header-account-dropdown button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:white;text-align:left;padding:11px 10px;border-radius:8px;color:#374238;font-size:12px}
+.header-account-dropdown button:hover{background:#f6f7f2;color:var(--orange)}
+.header-account-dropdown button svg{color:var(--orange);flex-shrink:0}
+.site-footer{background:#f5f4ee;margin-top:35px;padding:42px max(calc((100% - 1160px)/2),5%) 0}
+.footer-main{display:grid;grid-template-columns:1.35fr .8fr .9fr 1.2fr;gap:35px;padding-bottom:32px}
+.footer-brand-column p{font-size:12px;line-height:1.7;color:var(--muted);max-width:260px}
+.footer-local-note{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--green);font-weight:700}
+.footer-link-column,.footer-category-column{display:flex;flex-direction:column;align-items:flex-start;gap:11px}
+.footer-link-column h3,.footer-category-column h3{font:800 13px Manrope;margin:5px 0 7px;color:var(--green)}
+.footer-link-column a,.footer-link-column button,.footer-category-column button{border:0;background:none;padding:0;text-decoration:none;color:#687067;font:500 11px 'DM Sans';text-align:left}
+.footer-link-column a:hover,.footer-link-column button:hover,.footer-category-column button:hover{color:var(--orange)}
+.footer-category-column>div{display:grid;grid-template-columns:1fr 1fr;gap:11px 20px}
+.footer-bottom{border-top:1px solid #e3e2d9;padding:17px 0;display:flex;justify-content:space-between;gap:15px;color:#777d73;font-size:10px}
+@media(max-width:800px){header{gap:10px;padding-left:18px;padding-right:18px}.footer-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}.footer-brand-column{grid-column:1/-1}}
+@media(max-width:600px){header{position:sticky}.header-location{display:flex;max-width:115px;padding:5px 2px}.header-location strong{max-width:83px;font-size:9px}.header-location small{font-size:8px}.header-actions{gap:3px}.header-account-trigger{padding:7px 3px;font-size:10px;gap:3px}.header-account-dropdown{position:fixed;top:70px;right:10px;width:min(280px,calc(100vw - 20px))}.site-footer{padding:30px 18px 0}.footer-main{gap:25px 18px}.footer-bottom{flex-direction:column;gap:7px}.footer-brand-column .brand img{max-width:190px}}
