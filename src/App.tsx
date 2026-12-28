@@ -1069,7 +1069,7 @@ export default function App() {
     e.preventDefault();
     if (!supabase || !userId) { setCheckoutMessage("Please sign in before placing an order."); return; }
     if (!cartItems.length || cartItems.some(p => !p.shopId)) { setCheckoutMessage("These are preview products. Checkout opens when a local shop publishes live inventory."); return; }
-    if (!fulfillmentSelection) { setCheckoutMessage(deliveryMode==="customer_pickup" ? "Customer pickup currently requires all items to come from one shop." : "No single nearby shop is currently configured to fulfil your complete basket. Check that shops have saved GPS locations and linked matching catalogue products with enough stock."); return; }
+    if (!fulfillmentSelection) { setCheckoutMessage(deliveryMode==="customer_pickup" ? "Customer pickup currently requires all items to come from one shop." : ""); return; }
     if (deliveryMode !== "customer_pickup") {
       const latitude = selectedDeliveryAddress?.latitude;
       const longitude = selectedDeliveryAddress?.longitude;
